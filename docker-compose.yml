@@ -15,6 +15,11 @@ services:
     build:
       context: .
       dockerfile: deployment/docker/backend.Dockerfile
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env}
+      JWT_SECRET: ${JWT_SECRET:?add JWT_SECRET to .env, see .env.example}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health')"]
       interval: 5s
@@ -32,6 +37,8 @@ services:
       POSTGRES_DB: neuroforge
       POSTGRES_USER: neuroforge
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:

@@ -14,6 +14,17 @@ jobs:
     strategy:
       matrix:
         python-version: ["3.11", "3.13"]
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: neuroforge
+          POSTGRES_PASSWORD: test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U neuroforge"
+          --health-interval 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -29,6 +40,8 @@ jobs:
         working-directory: pytorch_engine
       - run: pytest
         working-directory: backend
+        env:
+          POSTGRES_PASSWORD: test
 
   frontend:
     runs-on: ubuntu-latest

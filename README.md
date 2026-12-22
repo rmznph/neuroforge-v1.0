@@ -9,13 +9,13 @@
 
 ## Состояние
 
-Проект в самом начале. Сейчас готов каркас: структура пакетов, API с проверкой состояния, стартовая страница, Docker Compose и CI. **Обучать модели пока нельзя.**
+Проект в начале пути. Сейчас можно зарегистрироваться, войти и вести свои проекты. **Загружать данные и обучать модели пока нельзя.**
 
 | Этап | Статус |
 |---|---|
 | Каркас репозитория | готово |
-| 1. Фундамент: БД, авторизация, проекты | далее |
-| 2. Dataset Manager | запланировано |
+| 1. Фундамент: БД, авторизация, проекты | готово, кроме восстановления пароля |
+| 2. Dataset Manager | далее |
 | 3. Visual Model Builder | запланировано |
 | 4. NumPy Core | запланировано |
 | 5. PyTorch Engine | запланировано |
@@ -48,6 +48,8 @@ docker compose up --build
 
 Интерфейс откроется на <http://localhost:8080>, состояние API — на <http://localhost:8080/api/v1/health>.
 
+Значения в `.env.example` годятся только для своего компьютера. Перед публикацией сервера замените `POSTGRES_PASSWORD` и `JWT_SECRET`, настройте HTTPS и включите `COOKIE_SECURE`.
+
 ## Разработка
 
 Нужны Python 3.11+ и Node.js 22+.
@@ -57,6 +59,16 @@ Backend и NumPy Core:
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install ruff -e "./neural_core[dev]" -e "./backend[dev]"
+```
+
+База данных в Docker. Настройки backend читает из `.env`, созданного из `.env.example`:
+
+```bash
+docker compose up -d --wait postgres
+```
+
+```bash
+(cd backend && alembic upgrade head)
 ```
 
 ```bash
@@ -71,7 +83,7 @@ Frontend, в отдельном терминале:
 cd frontend && npm install && npm run dev
 ```
 
-Проверки:
+Проверки. Тестам backend нужен запущенный PostgreSQL, они создают в нём отдельную базу `neuroforge_test`:
 
 ```bash
 ruff check . && ruff format --check .

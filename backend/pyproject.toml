@@ -9,8 +9,14 @@ description = "NEUROFORGE REST and WebSocket API"
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
+    "alembic>=1.13",
+    "argon2-cffi>=23.1",
+    "email-validator>=2.2",
     "fastapi>=0.115",
+    "psycopg[binary]>=3.2",
     "pydantic-settings>=2.4",
+    "pyjwt>=2.9",
+    "sqlalchemy>=2.0",
     "uvicorn[standard]>=0.30",
 ]
 
