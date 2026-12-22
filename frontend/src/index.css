@@ -1,10 +1,36 @@
-:root {
-  color-scheme: dark;
-  font-family: system-ui, sans-serif;
-  background: #0f1216;
-  color: #e6e9ee;
+@import 'tailwindcss';
+@import '@fontsource-variable/golos-text';
+
+/* Accent colours follow the temper colours of heated steel, from straw to blue. */
+@theme {
+  --font-sans: 'Golos Text Variable', system-ui, sans-serif;
+  --color-graphite: #1b2030;
+  --color-plate: #252c3f;
+  --color-seam: #47516d;
+  --color-chalk: #e6eaf4;
+  --color-ash: #a3aec8;
+  --color-straw: #e6bd62;
+  --color-bronze: #c98350;
+  --color-violet: #9a70b8;
+  --color-steel: #5f95dc;
+  --color-alarm: #f59189;
 }
 
-main {
-  padding: 2rem;
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  body {
+    @apply bg-graphite font-sans text-chalk;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-straw);
+    outline-offset: 2px;
+  }
 }

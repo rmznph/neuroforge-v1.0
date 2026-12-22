@@ -4,3 +4,7 @@ src = [".", "backend"]
 
 [lint]
 select = ["E", "F", "I", "UP", "B"]
+
+[lint.isort]
+# backend/alembic would otherwise be mistaken for the library.
+known-third-party = ["alembic"]

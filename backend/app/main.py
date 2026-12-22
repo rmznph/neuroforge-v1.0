@@ -1,13 +1,13 @@
 from fastapi import FastAPI
 
-from app.api import health
-from app.core.config import get_settings
+from app.api import auth, health, projects, users
+from app.core.config import API_PREFIX
 
 
 def create_app() -> FastAPI:
-    settings = get_settings()
-    app = FastAPI(title=settings.app_name, version="0.1.0")
-    app.include_router(health.router, prefix=settings.api_prefix)
+    app = FastAPI(title="NEUROFORGE", version="0.1.0")
+    for module in (health, auth, users, projects):
+        app.include_router(module.router, prefix=API_PREFIX)
     return app
 
 
