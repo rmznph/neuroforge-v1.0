@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "neuroforge-neural-core"
+version = "0.1.0"
+description = "NumPy neural network engine with hand-written backpropagation"
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = ["numpy>=2.0"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.setuptools]
+packages = ["neural_core", "neural_core.tensor", "neural_core.layers", "neural_core.activations", "neural_core.losses", "neural_core.optimizers", "neural_core.engine", "neural_core.autograd"]
+
+[tool.setuptools.package-dir]
+neural_core = "."
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--import-mode=importlib"
