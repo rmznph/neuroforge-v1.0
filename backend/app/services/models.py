@@ -9,6 +9,7 @@ from app.models import Model, ModelVersion, PreprocessingConfig, Project
 from app.repositories import datasets
 from app.schemas.model import ModelData
 from app.schemas.preparation import PreparedDataResponse
+from app.services.datasets import project_prefix
 from neural_spec import Architecture, DataShape, Task
 
 BLOCK_DISTANCE = 120
@@ -16,6 +17,10 @@ BLOCK_DISTANCE = 120
 
 class PreparationNotFoundError(Exception):
     pass
+
+
+def model_prefix(model: Model) -> str:
+    return f"{project_prefix(model.project_id)}models/{model.id}/"
 
 
 def list_prepared_data(

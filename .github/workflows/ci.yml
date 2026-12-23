@@ -57,3 +57,4 @@ jobs:
       - run: cp .env.example .env
       - run: docker compose up --build --wait
       - run: curl --fail http://localhost:8080/api/v1/health
+      - run: docker compose exec -T trainer python -c "import app.workers.training, neural_core, pytorch_engine"

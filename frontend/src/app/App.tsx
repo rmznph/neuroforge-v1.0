@@ -9,6 +9,8 @@ import { DatasetPage } from '../pages/DatasetPage'
 import { ProfilePage } from '../pages/ProfilePage'
 import { ProjectPage } from '../pages/ProjectPage'
 import { ProjectsPage } from '../pages/ProjectsPage'
+import { RunPage } from '../pages/RunPage'
+import { TrainingPage } from '../pages/TrainingPage'
 import { ApiError, describeError, refreshSession } from '../services/api'
 import { useSession } from '../stores/session'
 
@@ -38,6 +40,8 @@ const createUserRouter = () =>
           // The editor library is large, so it is loaded only when needed.
           lazy: async () => ({ Component: (await import('../pages/ModelPage')).ModelPage }),
         },
+        { path: 'models/:modelId/training', element: <TrainingPage /> },
+        { path: 'training/:runId', element: <RunPage /> },
         { path: 'profile', element: <ProfilePage /> },
       ],
     },

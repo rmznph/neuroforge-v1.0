@@ -141,6 +141,12 @@ function ModelEditor({ modelId }: { modelId: string }) {
             onChange={openVersion}
           />
         </label>
+        <Link
+          to={`/models/${modelId}/training`}
+          className="rounded-md border border-seam px-4 py-2 font-medium hover:bg-plate"
+        >
+          Обучение
+        </Link>
         <Button
           variant="danger"
           disabled={remove.isPending}

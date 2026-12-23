@@ -16,6 +16,7 @@ from app.schemas.model import (
     VersionSummary,
 )
 from app.services import models as service
+from app.services.datasets import delete_files
 from neural_spec import Analysis, analyse
 
 router = APIRouter(prefix="/models", tags=["models"])
@@ -69,8 +70,10 @@ def change_model_data(
 
 @router.delete("/{model_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_model(model: ModelDep, session: SessionDep) -> None:
+    prefix = service.model_prefix(model)
     session.delete(model)
     session.commit()
+    delete_files(prefix)
 
 
 @router.post("/{model_id}/validate")

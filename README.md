@@ -19,7 +19,7 @@
 | 3. Visual Model Builder | готово |
 | 4. NumPy Core | готово |
 | 5. PyTorch Engine | готово, на видеокарте не проверено |
-| 6. Training Manager | далее |
+| 6. Training Manager | готово, на видеокарте не проверено |
 | 7. Аналитика и эксперименты | запланировано |
 | 8. Реестр моделей и инференс | запланировано |
 
@@ -52,6 +52,14 @@ docker compose up --build
 
 Для первой пробы загрузите в проект [`datasets/examples/iris.csv`](datasets/examples/iris.csv).
 
+Первая сборка скачивает PyTorch и поэтому идёт дольше остальных.
+
+Если есть видеокарта NVIDIA, обучать можно на ней. Эта сборка занимает несколько гигабайт и на настоящей видеокарте пока не проверена:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.gpu.yml up --build
+```
+
 Значения в `.env.example` годятся только для своего компьютера. Перед публикацией сервера замените все пароли и ключи, настройте HTTPS и включите `COOKIE_SECURE`.
 
 ## Разработка
@@ -79,10 +87,10 @@ docker compose up -d --wait postgres redis storage
 uvicorn app.main:app --reload --app-dir backend
 ```
 
-Worker, который обрабатывает данные, в отдельном терминале:
+Worker, который обрабатывает данные и обучает сети, в отдельном терминале:
 
 ```bash
-cd backend && celery -A app.workers.celery_app worker --loglevel info
+cd backend && celery -A app.workers.celery_app worker --queues celery,training --loglevel info
 ```
 
 На Windows добавьте к команде worker `--pool solo`.
@@ -105,7 +113,7 @@ ruff check . && ruff format --check .
 (cd frontend && npm test && npm run build)
 ```
 
-`pytorch_engine` ставится отдельно, потому что PyTorch занимает много места: `pip install -e "./pytorch_engine[dev]"`. После этого запустите и его тесты: `(cd pytorch_engine && pytest)`.
+`pytorch_engine` ставится отдельно, потому что PyTorch занимает много места: `pip install -e "./pytorch_engine[dev]"`. После этого запустите и его тесты: `(cd pytorch_engine && pytest)`. Без него в интерфейсе будет работать только движок NumPy Core.
 
 Попробовать NumPy Core без интерфейса, на примере с ирисами:
 

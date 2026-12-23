@@ -1,6 +1,14 @@
 import { useState } from 'react'
-import { Field } from '../../components/ui/Field'
-import type { Setting } from './blocks'
+import { Field } from './Field'
+
+export type Setting = {
+  key: string
+  label: string
+  hint?: string
+  min: number
+  max: number
+  integer?: boolean
+}
 
 const show = (value: number) => String(value).replace('.', ',')
 
@@ -14,7 +22,7 @@ function parse(text: string, { min, max, integer }: Setting): number | null {
 type Props = { setting: Setting; value: number; onChange: (value: number) => void }
 
 /** A number that may be invalid while it is typed. Only valid values leave the field. */
-export function NumberSetting({ setting, value, onChange }: Props) {
+export function NumberField({ setting, value, onChange }: Props) {
   const [text, setText] = useState(show(value))
   const { min, max, integer, label, hint } = setting
 
