@@ -68,3 +68,59 @@ def register(client):
         return {"Authorization": f"Bearer {response.json()['access_token']}"}
 
     return _register
+
+
+RUNS = "/api/v1/training-runs"
+# The class is defined by the sign of x, the price is a large number.
+CSV = "x,noise,label,price\n" + "".join(
+    f"{i - 60},{i * 7 % 13},{'yes' if i > 60 else 'no'},{1000000 + i * 5000}\n" for i in range(120)
+)
+FAST = {"epochs": 5, "optimizer": {"type": "adam", "learning_rate": 0.01}}
+
+
+@pytest.fixture
+def headers(register):
+    return register()
+
+
+@pytest.fixture
+def model(client, headers):
+    """A model with a starter network for prepared data."""
+
+    def _model(target="label", task="classification", name="Net"):
+        project = client.post("/api/v1/projects", headers=headers, json={"name": "P"}).json()
+        dataset = client.post(
+            "/api/v1/datasets",
+            headers=headers,
+            data={"project_id": project["id"]},
+            files={"file": ("signs.csv", CSV)},
+        ).json()
+        preparation = client.post(
+            f"/api/v1/datasets/{dataset['id']}/preparations",
+            headers=headers,
+            json={
+                "task": task,
+                "target": target,
+                "features": [{"kind": "numeric", "name": name} for name in ("x", "noise")],
+            },
+        ).json()
+        body = {"project_id": project["id"], "name": name, "preparation_id": preparation["id"]}
+        created = client.post("/api/v1/models", headers=headers, json=body).json()
+        return {**created, "dataset_id": dataset["id"]}
+
+    return _model
+
+
+@pytest.fixture
+def launch(client, headers):
+    def _launch(model, **changes):
+        body = {
+            "model_id": model["id"],
+            "version_number": 1,
+            "engine": "numpy",
+            "config": FAST,
+            **changes,
+        }
+        return client.post(RUNS, headers=headers, json=body)
+
+    return _launch

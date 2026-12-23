@@ -42,18 +42,24 @@ def delete_files(prefix: str) -> None:
         logger.exception("Could not delete files under %s", prefix)
 
 
-def create(session: Session, project: Project, filename: str, file: BinaryIO) -> Dataset:
-    """Store an uploaded file. The caller starts the analysis."""
+def check_upload(filename: str, file: BinaryIO, max_mb: int) -> tuple[PurePath, str, int]:
+    """Return the name, the format and the size of a table that is safe to read."""
     path = PurePath(filename.replace("\\", "/").replace("\x00", ""))
     file_format = path.suffix.lower().removeprefix(".")
     if file_format not in READERS:
         raise DataError("Поддерживаются файлы CSV, TSV, XLSX, JSON и NPZ.")
     size = file.seek(0, io.SEEK_END)
-    if size > get_settings().max_upload_mb * 1024 * 1024:
+    if size > max_mb * 1024 * 1024:
         raise FileTooLargeError
     file.seek(0)
     check_signature(file_format, file.read(4096))
     file.seek(0)
+    return path, file_format, size
+
+
+def create(session: Session, project: Project, filename: str, file: BinaryIO) -> Dataset:
+    """Store an uploaded file. The caller starts the analysis."""
+    path, file_format, size = check_upload(filename, file, get_settings().max_upload_mb)
     sha256 = hashlib.file_digest(file, "sha256").hexdigest()
     file.seek(0)
 

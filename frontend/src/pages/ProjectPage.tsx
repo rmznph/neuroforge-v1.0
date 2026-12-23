@@ -6,6 +6,7 @@ import { ErrorMessage } from '../components/ui/ErrorMessage'
 import { DatasetList } from '../features/datasets/DatasetList'
 import { ModelList } from '../features/model-builder/ModelList'
 import { ProjectForm } from '../features/projects/ProjectForm'
+import { SavedModelList } from '../features/registry/SavedModelList'
 import { describeError } from '../services/api'
 import { deleteProject, getProject, updateProject, type ProjectInput } from '../services/projects'
 
@@ -86,6 +87,7 @@ export function ProjectPage() {
       )}
       <DatasetList projectId={projectId} />
       <ModelList projectId={projectId} />
+      <SavedModelList projectId={projectId} />
     </>
   )
 }

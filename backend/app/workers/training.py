@@ -111,18 +111,27 @@ def _create_trainer(run: TrainingRun, tables: dict[str, Table]) -> BaseTrainer:
 def _evaluate(
     session: Session, run: TrainingRun, weights: dict[str, np.ndarray], tables: dict[str, Table]
 ) -> dict[str, Any] | None:
-    """Measure the quality and save the report. A failure must not spoil a finished training."""
+    """Measure the quality and save the results. A failure must not spoil a finished training."""
     from neural_core import Network
 
     try:
         # NumPy Core reads the weights of both engines, so they are measured in the same way.
-        network = Network(Architecture.model_validate(run.version.architecture), run.task)
+        architecture = Architecture.model_validate(run.version.architecture)
+        network = Network(architecture, run.task)
         network.load_weights(weights)
         metrics, splits = evaluate(network.output, tables, run.task)
         preparation = session.get_one(PreprocessingConfig, run.preparation_id)
         report = {"classes": preparation.report["classes"], "splits": splits}
         content = json.dumps(report, allow_nan=False).encode()
         storage.save(report_key(run), io.BytesIO(content))
+        if run.engine == "pytorch":
+            # Exporting needs this file, and only this process has PyTorch installed.
+            from pytorch_engine.export import save_state_dict
+
+            file = io.BytesIO()
+            save_state_dict(architecture, run.task, weights, file)
+            file.seek(0)
+            storage.save(f"{run_prefix(run.model, run.id)}weights.pth", file)
         return metrics
     except Exception:
         logger.exception("Run %s was not evaluated", run.id)

@@ -132,7 +132,12 @@ export function bestIndex(values: (number | null | undefined)[], isLowerBetter =
 }
 
 /** Settings of a run by name, the same on the page of the run and in comparisons. */
-export function describeSettings({ data, version_number, engine, config, ...run }: TrainingRun) {
+type Settings = Pick<
+  TrainingRun,
+  'data' | 'version_number' | 'engine' | 'config' | 'environment' | 'task'
+>
+
+export function describeSettings({ data, version_number, engine, config, ...run }: Settings) {
   const { optimizer, early_stopping } = config
   const device = run.environment?.device
   const loss = config.loss ?? (run.task === 'regression' ? 'mse' : null)
