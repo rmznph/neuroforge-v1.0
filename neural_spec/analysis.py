@@ -162,3 +162,20 @@ def analyse(architecture: Architecture, task: Task, data: DataShape | None = Non
             warn("Две активации подряд обычно не нужны.", node_id)
 
     return Analysis(nodes=summaries, parameters=parameters, issues=issues)
+
+
+def layer_chain(
+    architecture: Architecture, task: Task, data: DataShape | None = None
+) -> list[Node]:
+    """Blocks from the input to the output. Raises ValueError if the network has errors."""
+    messages = [
+        issue.message for issue in analyse(architecture, task).issues if issue.severity == "error"
+    ]
+    if messages:
+        raise ValueError(" ".join(messages))
+    nodes = {node.id: node for node in architecture.nodes}
+    following = {edge.source: edge.target for edge in architecture.edges}
+    chain: list[Node] = [next(node for node in architecture.nodes if isinstance(node, Input))]
+    while chain[-1].id in following:
+        chain.append(nodes[following[chain[-1].id]])
+    return chain
