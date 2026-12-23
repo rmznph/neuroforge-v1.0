@@ -4,6 +4,7 @@ import { useNavigate, useParams } from 'react-router'
 import { Button } from '../components/ui/Button'
 import { ErrorMessage } from '../components/ui/ErrorMessage'
 import { DatasetList } from '../features/datasets/DatasetList'
+import { ModelList } from '../features/model-builder/ModelList'
 import { ProjectForm } from '../features/projects/ProjectForm'
 import { describeError } from '../services/api'
 import { deleteProject, getProject, updateProject, type ProjectInput } from '../services/projects'
@@ -55,7 +56,7 @@ export function ProjectPage() {
   }
 
   const confirmRemoval = () => {
-    if (window.confirm(`Удалить проект «${name}» со всеми данными? Восстановить его не получится.`)) remove.mutate()
+    if (window.confirm(`Удалить проект «${name}» со всеми данными и моделями? Восстановить его не получится.`)) remove.mutate()
   }
 
   return (
@@ -78,6 +79,7 @@ export function ProjectPage() {
         </div>
       )}
       <DatasetList projectId={projectId} />
+      <ModelList projectId={projectId} />
     </>
   )
 }

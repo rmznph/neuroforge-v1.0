@@ -9,15 +9,15 @@
 
 ## Состояние
 
-Проект в начале пути. Сейчас можно создать проект, загрузить таблицу, изучить её и подготовить выборки для обучения. **Обучать модели пока нельзя.**
+Проект в начале пути. Сейчас можно создать проект, загрузить таблицу, подготовить выборки и собрать мышью архитектуру нейросети. **Обучать модели пока нельзя.**
 
 | Этап | Статус |
 |---|---|
 | Каркас репозитория | готово |
 | 1. Фундамент: БД, авторизация, проекты | готово, кроме восстановления пароля |
 | 2. Dataset Manager | готово |
-| 3. Visual Model Builder | далее |
-| 4. NumPy Core | запланировано |
+| 3. Visual Model Builder | готово |
+| 4. NumPy Core | далее |
 | 5. PyTorch Engine | запланировано |
 | 6. Training Manager | запланировано |
 | 7. Аналитика и эксперименты | запланировано |
@@ -62,7 +62,7 @@ Backend и NumPy Core:
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
-pip install ruff -e "./neural_core[dev]" -e "./backend[dev]"
+pip install ruff -e "./neural_spec[dev]" -e "./neural_core[dev]" -e "./backend[dev]"
 ```
 
 База данных, очередь и хранилище файлов в Docker. Настройки backend читает из `.env`, созданного из `.env.example`:
@@ -99,6 +99,7 @@ cd frontend && npm install && npm run dev
 
 ```bash
 ruff check . && ruff format --check .
+(cd neural_spec && pytest)
 (cd neural_core && pytest)
 (cd backend && pytest)
 (cd frontend && npm test && npm run build)
@@ -111,6 +112,7 @@ ruff check . && ruff format --check .
 ```text
 backend/          API на FastAPI
 frontend/         интерфейс на React и TypeScript
+neural_spec/      формат архитектуры сети и её проверка
 neural_core/      собственный движок на NumPy
 pytorch_engine/   движок на PyTorch
 datasets/         примеры данных

@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
+import { createBrowserRouter, Navigate, RouterProvider } from 'react-router'
 import { AppLayout } from '../components/AppLayout'
 import { Button } from '../components/ui/Button'
 import { ErrorMessage } from '../components/ui/ErrorMessage'
@@ -23,32 +23,48 @@ const createQueryClient = () =>
     },
   })
 
+const createUserRouter = () =>
+  createBrowserRouter([
+    {
+      element: <AppLayout />,
+      hydrateFallbackElement: <p className="p-5 text-ash">Загружаем…</p>,
+      children: [
+        { index: true, element: <ProjectsPage /> },
+        { path: 'projects/:projectId', element: <ProjectPage /> },
+        { path: 'datasets/:datasetId', element: <DatasetPage /> },
+        {
+          path: 'models/:modelId',
+          handle: { isWide: true },
+          // The editor library is large, so it is loaded only when needed.
+          lazy: async () => ({ Component: (await import('../pages/ModelPage')).ModelPage }),
+        },
+        { path: 'profile', element: <ProfilePage /> },
+      ],
+    },
+    { path: '*', element: <Navigate to="/" replace /> },
+  ])
+
+const createGuestRouter = () =>
+  createBrowserRouter([
+    { path: 'register', element: <AuthPage mode="register" /> },
+    { path: 'login', element: <AuthPage mode="login" /> },
+    { path: '*', element: <Navigate to="/login" replace /> },
+  ])
+
 function UserRoutes() {
   // Created on sign-in, so one user's cached data never reaches the next.
   const [queryClient] = useState(createQueryClient)
+  const [router] = useState(createUserRouter)
   return (
     <QueryClientProvider client={queryClient}>
-      <Routes>
-        <Route element={<AppLayout />}>
-          <Route index element={<ProjectsPage />} />
-          <Route path="projects/:projectId" element={<ProjectPage />} />
-          <Route path="datasets/:datasetId" element={<DatasetPage />} />
-          <Route path="profile" element={<ProfilePage />} />
-        </Route>
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      <RouterProvider router={router} />
     </QueryClientProvider>
   )
 }
 
 function GuestRoutes() {
-  return (
-    <Routes>
-      <Route path="register" element={<AuthPage mode="register" />} />
-      <Route path="login" element={<AuthPage mode="login" />} />
-      <Route path="*" element={<Navigate to="/login" replace />} />
-    </Routes>
-  )
+  const [router] = useState(createGuestRouter)
+  return <RouterProvider router={router} />
 }
 
 export function App() {
@@ -78,5 +94,5 @@ export function App() {
       </main>
     )
   }
-  return <BrowserRouter>{status === 'user' ? <UserRoutes /> : <GuestRoutes />}</BrowserRouter>
+  return status === 'user' ? <UserRoutes /> : <GuestRoutes />
 }
