@@ -34,3 +34,18 @@
     outline-offset: 2px;
   }
 }
+
+/* React Flow is loaded with its page, after this file, hence the doubled class. */
+.react-flow.react-flow {
+  --xy-background-color: var(--color-graphite);
+  --xy-background-pattern-color: var(--color-seam);
+  --xy-edge-stroke: var(--color-ash);
+  --xy-edge-stroke-width: 2;
+  --xy-edge-stroke-selected: var(--color-straw);
+  --xy-connectionline-stroke: var(--color-straw);
+  --xy-controls-button-background-color: var(--color-plate);
+  --xy-controls-button-background-color-hover: var(--color-seam);
+  --xy-controls-button-border-color: var(--color-seam);
+  --xy-controls-button-color: var(--color-chalk);
+  --xy-attribution-background-color: transparent;
+}

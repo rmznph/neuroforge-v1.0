@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "neuroforge-neural-spec"
+version = "0.1.0"
+description = "Network architecture format and checks shared by the NEUROFORGE backend and engines"
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = ["pydantic>=2.8"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.setuptools]
+packages = ["neural_spec"]
+
+[tool.setuptools.package-dir]
+neural_spec = "."
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--import-mode=importlib"

@@ -1,7 +1,8 @@
 FROM python:3.13-slim
 WORKDIR /srv
+COPY neural_spec/ /tmp/neural_spec/
 COPY backend/ ./
-RUN pip install --no-cache-dir .
+RUN pip install --no-cache-dir /tmp/neural_spec . && rm -r /tmp/neural_spec
 RUN useradd --system neuroforge
 USER neuroforge
 EXPOSE 8000

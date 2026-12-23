@@ -15,7 +15,7 @@ export function Select<T extends string>({ value, options, onChange, ...props }:
         const option = options.find(([candidate]) => candidate === event.target.value)
         if (option) onChange(option[0])
       }}
-      className="max-w-full rounded-md border border-seam bg-plate px-2 py-1.5"
+      className="min-w-0 max-w-full rounded-md border border-seam bg-plate px-2 py-1.5"
     >
       {options.map(([option, label]) => (
         <option key={option} value={option}>

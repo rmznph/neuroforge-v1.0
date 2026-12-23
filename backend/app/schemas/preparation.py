@@ -72,3 +72,15 @@ class PreparationResponse(BaseModel):
     config: PreparationConfig
     report: dict[str, Any] | None
     created_at: datetime
+
+
+class PreparedDataResponse(BaseModel):
+    """Prepared data as a choice for a model."""
+
+    id: uuid.UUID
+    dataset_name: str
+    target: str
+    task: Literal["classification", "regression"]
+    features: int
+    classes: int | None
+    created_at: datetime

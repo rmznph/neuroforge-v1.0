@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
-import { Link, NavLink, Outlet } from 'react-router'
+import { Link, NavLink, Outlet, useMatches } from 'react-router'
 import { logout } from '../services/auth'
 import { useSession } from '../stores/session'
 
@@ -8,12 +8,18 @@ const linkClass = ({ isActive }: { isActive: boolean }) =>
 
 export function AppLayout() {
   const user = useSession((state) => state.user)
+  // Editors need the whole width of the window.
+  const isWide = useMatches().some(
+    ({ handle }) => (handle as { isWide?: boolean } | undefined)?.isWide,
+  )
   const leave = useMutation({ mutationFn: logout })
 
   return (
     <div className="min-h-dvh">
       <header className="border-b border-seam/60">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-6 gap-y-2 px-5 py-4">
+        <div
+          className={`mx-auto flex flex-wrap items-center gap-x-6 gap-y-2 px-5 py-4 ${isWide ? '' : 'max-w-5xl'}`}
+        >
           <Link to="/" className="text-lg font-bold">
             Neuroforge
           </Link>
@@ -35,7 +41,7 @@ export function AppLayout() {
           </button>
         </div>
       </header>
-      <main className="mx-auto max-w-5xl px-5 py-10">
+      <main className={isWide ? '' : 'mx-auto max-w-5xl px-5 py-10'}>
         <Outlet />
       </main>
     </div>

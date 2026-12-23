@@ -19,10 +19,12 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
-      - run: pip install ruff -e "./neural_core[dev]" -e "./backend[dev]"
+      - run: pip install ruff -e "./neural_spec[dev]" -e "./neural_core[dev]" -e "./backend[dev]"
       # The engine does not use torch yet, so its large wheel is not installed.
       - run: pip install --no-deps -e ./pytorch_engine
       - run: ruff check . && ruff format --check .
+      - run: pytest
+        working-directory: neural_spec
       - run: pytest
         working-directory: neural_core
       - run: pytest
