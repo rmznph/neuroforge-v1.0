@@ -7,14 +7,10 @@ from neural_core.tensor import Array
 class Linear(Layer):
     """Z = XW + b."""
 
-    def __init__(self, inputs: int, outputs: int, rng: np.random.Generator, gain: float = 1.0):
+    def __init__(self, inputs: int, outputs: int):
         super().__init__()
-        # Glorot initialisation keeps the scale of signals and gradients through the layers.
-        limit = gain * np.sqrt(6 / (inputs + outputs))
-        self.parameters = {
-            "weight": rng.uniform(-limit, limit, (inputs, outputs)),
-            "bias": np.zeros(outputs),
-        }
+        # The network replaces the zeros with the initial weights.
+        self.parameters = {"weight": np.zeros((inputs, outputs)), "bias": np.zeros(outputs)}
 
     def forward(self, x: Array, training: bool) -> Array:
         self._x = x

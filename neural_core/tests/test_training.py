@@ -124,7 +124,7 @@ def test_early_stopping_returns_the_best_weights():
     )
     best = min(results, key=lambda result: result.validation_loss)
     assert len(results) == best.epoch + 15 < 500
-    assert trainer._validate()[0] == pytest.approx(best.validation_loss)
+    assert trainer._evaluate(validation).loss / 40 == pytest.approx(best.validation_loss)
 
 
 def test_single_leftover_row_joins_the_last_batch():

@@ -21,7 +21,7 @@ def table(rows, columns, seed=0):
 @pytest.mark.parametrize(
     "layer",
     [
-        layers.Linear(4, 3, np.random.default_rng(0)),
+        layers.Linear(4, 3),
         layers.BatchNorm1D(4),
         layers.Flatten(),
         activations.ReLU(),
@@ -36,7 +36,7 @@ def table(rows, columns, seed=0):
 def test_layers(layer, training):
     x = table(5, 4)
     for value in layer.parameters.values():
-        value += 0.3
+        value[...] = np.random.default_rng(2).normal(size=value.shape)
     direction = np.random.default_rng(1).normal(size=layer.forward(x, training).shape)
 
     def loss():
