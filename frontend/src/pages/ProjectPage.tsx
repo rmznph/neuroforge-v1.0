@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { Button } from '../components/ui/Button'
 import { ErrorMessage } from '../components/ui/ErrorMessage'
+import { DatasetList } from '../features/datasets/DatasetList'
 import { ProjectForm } from '../features/projects/ProjectForm'
 import { describeError } from '../services/api'
 import { deleteProject, getProject, updateProject, type ProjectInput } from '../services/projects'
@@ -54,7 +55,7 @@ export function ProjectPage() {
   }
 
   const confirmRemoval = () => {
-    if (window.confirm(`Удалить проект «${name}»? Восстановить его не получится.`)) remove.mutate()
+    if (window.confirm(`Удалить проект «${name}» со всеми данными? Восстановить его не получится.`)) remove.mutate()
   }
 
   return (
@@ -76,9 +77,7 @@ export function ProjectPage() {
           <ErrorMessage>{describeError(remove.error)}</ErrorMessage>
         </div>
       )}
-      <p className="mt-12 max-w-md text-ash">
-        В проекте пока нет данных. Загрузка датасетов появится в следующей версии.
-      </p>
+      <DatasetList projectId={projectId} />
     </>
   )
 }

@@ -7,6 +7,7 @@ from app.api.deps import CurrentUser, SessionDep
 from app.models import Project
 from app.repositories import projects
 from app.schemas.project import ProjectCreate, ProjectResponse, ProjectUpdate
+from app.services.datasets import delete_files, project_prefix
 
 router = APIRouter(prefix="/projects", tags=["projects"])
 
@@ -51,3 +52,4 @@ def update_project(body: ProjectUpdate, project: ProjectDep, session: SessionDep
 def delete_project(project: ProjectDep, session: SessionDep) -> None:
     session.delete(project)
     session.commit()
+    delete_files(project_prefix(project.id))

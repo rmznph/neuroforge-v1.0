@@ -9,14 +9,14 @@
 
 ## Состояние
 
-Проект в начале пути. Сейчас можно зарегистрироваться, войти и вести свои проекты. **Загружать данные и обучать модели пока нельзя.**
+Проект в начале пути. Сейчас можно создать проект, загрузить таблицу, изучить её и подготовить выборки для обучения. **Обучать модели пока нельзя.**
 
 | Этап | Статус |
 |---|---|
 | Каркас репозитория | готово |
 | 1. Фундамент: БД, авторизация, проекты | готово, кроме восстановления пароля |
-| 2. Dataset Manager | далее |
-| 3. Visual Model Builder | запланировано |
+| 2. Dataset Manager | готово |
+| 3. Visual Model Builder | далее |
 | 4. NumPy Core | запланировано |
 | 5. PyTorch Engine | запланировано |
 | 6. Training Manager | запланировано |
@@ -48,7 +48,11 @@ docker compose up --build
 
 Интерфейс откроется на <http://localhost:8080>, состояние API — на <http://localhost:8080/api/v1/health>.
 
-Значения в `.env.example` годятся только для своего компьютера. Перед публикацией сервера замените `POSTGRES_PASSWORD` и `JWT_SECRET`, настройте HTTPS и включите `COOKIE_SECURE`.
+Если `.env` остался от прошлой версии, допишите в него новые строки из `.env.example`.
+
+Для первой пробы загрузите в проект [`datasets/examples/iris.csv`](datasets/examples/iris.csv).
+
+Значения в `.env.example` годятся только для своего компьютера. Перед публикацией сервера замените все пароли и ключи, настройте HTTPS и включите `COOKIE_SECURE`.
 
 ## Разработка
 
@@ -61,10 +65,10 @@ python -m venv .venv && source .venv/bin/activate
 pip install ruff -e "./neural_core[dev]" -e "./backend[dev]"
 ```
 
-База данных в Docker. Настройки backend читает из `.env`, созданного из `.env.example`:
+База данных, очередь и хранилище файлов в Docker. Настройки backend читает из `.env`, созданного из `.env.example`:
 
 ```bash
-docker compose up -d --wait postgres
+docker compose up -d --wait postgres redis storage
 ```
 
 ```bash
@@ -75,6 +79,14 @@ docker compose up -d --wait postgres
 uvicorn app.main:app --reload --app-dir backend
 ```
 
+Worker, который обрабатывает данные, в отдельном терминале:
+
+```bash
+cd backend && celery -A app.workers.celery_app worker --loglevel info
+```
+
+На Windows добавьте к команде worker `--pool solo`.
+
 Документация API: <http://localhost:8000/docs>.
 
 Frontend, в отдельном терминале:
@@ -83,7 +95,7 @@ Frontend, в отдельном терминале:
 cd frontend && npm install && npm run dev
 ```
 
-Проверки. Тестам backend нужен запущенный PostgreSQL, они создают в нём отдельную базу `neuroforge_test`:
+Проверки. Тестам backend нужны запущенные PostgreSQL и хранилище, они создают в них отдельные базу `neuroforge_test` и корзину `neuroforge-test`:
 
 ```bash
 ruff check . && ruff format --check .

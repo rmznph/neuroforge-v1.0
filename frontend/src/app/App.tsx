@@ -5,6 +5,7 @@ import { AppLayout } from '../components/AppLayout'
 import { Button } from '../components/ui/Button'
 import { ErrorMessage } from '../components/ui/ErrorMessage'
 import { AuthPage } from '../pages/AuthPage'
+import { DatasetPage } from '../pages/DatasetPage'
 import { ProfilePage } from '../pages/ProfilePage'
 import { ProjectPage } from '../pages/ProjectPage'
 import { ProjectsPage } from '../pages/ProjectsPage'
@@ -31,6 +32,7 @@ function UserRoutes() {
         <Route element={<AppLayout />}>
           <Route index element={<ProjectsPage />} />
           <Route path="projects/:projectId" element={<ProjectPage />} />
+          <Route path="datasets/:datasetId" element={<DatasetPage />} />
           <Route path="profile" element={<ProfilePage />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
