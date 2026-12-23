@@ -9,10 +9,8 @@ import { ComparePage } from '../pages/ComparePage'
 import { DatasetPage } from '../pages/DatasetPage'
 import { ExperimentsPage } from '../pages/ExperimentsPage'
 import { ProfilePage } from '../pages/ProfilePage'
-import { ProjectPage } from '../pages/ProjectPage'
+import { ProjectPage, ProjectSectionPage } from '../pages/ProjectPage'
 import { ProjectsPage } from '../pages/ProjectsPage'
-import { RunPage } from '../pages/RunPage'
-import { SavedModelPage } from '../pages/SavedModelPage'
 import { TrainingPage } from '../pages/TrainingPage'
 import { ApiError, describeError, refreshSession } from '../services/api'
 import { useSession } from '../stores/session'
@@ -36,18 +34,29 @@ const createUserRouter = () =>
       children: [
         { index: true, element: <ProjectsPage /> },
         { path: 'projects/:projectId', element: <ProjectPage /> },
+        { path: 'projects/:projectId/data', element: <ProjectSectionPage section="data" /> },
+        { path: 'projects/:projectId/models', element: <ProjectSectionPage section="models" /> },
+        { path: 'projects/:projectId/saved', element: <ProjectSectionPage section="saved" /> },
         { path: 'projects/:projectId/experiments', element: <ExperimentsPage /> },
         { path: 'projects/:projectId/compare', element: <ComparePage /> },
         { path: 'datasets/:datasetId', element: <DatasetPage /> },
         {
           path: 'models/:modelId',
           handle: { isWide: true },
-          // The editor library is large, so it is loaded only when needed.
+          // The library of the canvas is large, so it is loaded only when needed.
           lazy: async () => ({ Component: (await import('../pages/ModelPage')).ModelPage }),
         },
         { path: 'models/:modelId/training', element: <TrainingPage /> },
-        { path: 'training/:runId', element: <RunPage /> },
-        { path: 'saved/:savedId', element: <SavedModelPage /> },
+        {
+          path: 'training/:runId',
+          handle: { isWide: true },
+          lazy: async () => ({ Component: (await import('../pages/RunPage')).RunPage }),
+        },
+        {
+          path: 'saved/:savedId',
+          handle: { isWide: true },
+          lazy: async () => ({ Component: (await import('../pages/SavedModelPage')).SavedModelPage }),
+        },
         { path: 'profile', element: <ProfilePage /> },
       ],
     },

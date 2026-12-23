@@ -8,21 +8,23 @@ import { niceTicks } from '../../components/charts/axes'
 import { RunForm } from './RunForm'
 import { applyUpdate } from './useTrainingRun'
 
+const network = { layers: [] }
 const epoch = (number: number) => ({ epoch: number }) as Epoch
 const run = (epochs_done: number) => ({ epochs_done }) as TrainingRun
 const numbers = (epochs: Epoch[]) => epochs.map((item) => item.epoch)
 
 test('new epochs are added to the known ones', () => {
-  const first = applyUpdate(null, { run: run(2), epochs: [epoch(1), epoch(2)] })
-  const second = applyUpdate(first, { run: run(3), epochs: [epoch(3)] })
+  const first = applyUpdate(null, { run: run(2), epochs: [epoch(1), epoch(2)], network })
+  const second = applyUpdate(first, { run: run(3), epochs: [epoch(3)], network: null })
   expect(numbers(second.epochs)).toEqual([1, 2, 3])
-  expect(applyUpdate(second, { run: run(3), epochs: [] }).epochs).toBe(second.epochs)
+  expect([first.network, second.network]).toEqual([network, null])
+  expect(applyUpdate(second, { run: run(3), epochs: [], network }).epochs).toBe(second.epochs)
 })
 
 test('a run resumed from a checkpoint replaces later epochs', () => {
-  const live = { run: run(4), epochs: [1, 2, 3, 4].map(epoch) }
-  expect(numbers(applyUpdate(live, { run: run(2), epochs: [] }).epochs)).toEqual([1, 2])
-  const update = { run: run(5), epochs: [epoch(3), epoch(4), epoch(5)] }
+  const live = { run: run(4), epochs: [1, 2, 3, 4].map(epoch), network }
+  expect(numbers(applyUpdate(live, { run: run(2), epochs: [], network }).epochs)).toEqual([1, 2])
+  const update = { run: run(5), epochs: [epoch(3), epoch(4), epoch(5)], network }
   expect(numbers(applyUpdate(live, update).epochs)).toEqual([1, 2, 3, 4, 5])
 })
 

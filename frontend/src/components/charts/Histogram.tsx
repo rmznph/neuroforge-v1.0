@@ -22,7 +22,7 @@ export function Histogram({ label, counts, edges }: Props) {
             className="flex flex-1 items-end px-px"
           >
             <div
-              className={`w-full rounded-t ${active === index ? 'bg-chalk' : 'bg-steel'}`}
+              className={`w-full rounded-t ${active === index ? 'bg-chalk' : 'bg-azure'}`}
               style={{ height: count ? `max(2px, ${(count / highest) * 100}%)` : 0 }}
             />
           </div>

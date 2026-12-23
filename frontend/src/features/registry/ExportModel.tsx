@@ -21,18 +21,18 @@ export function ExportModel({ model }: { model: SavedModel }) {
   })
   return (
     <section>
-      <h2 className="mb-4 text-xl font-semibold">Экспорт</h2>
-      <ul className="max-w-3xl divide-y divide-seam/60 border-y border-seam/60">
+      <ul className="max-w-3xl divide-y divide-seam/50 rounded-xl border border-seam/60 bg-plate/60">
         {model.formats.map((format) => {
           const [title, description] = FORMATS[format]
           return (
-            <li key={format} className="flex items-center justify-between gap-6 px-2 py-3">
+            <li key={format} className="flex items-center justify-between gap-6 px-4 py-3">
               <span className="min-w-0">
                 <span className="block font-medium">{title}</span>
                 <span className="block text-sm text-ash">{description}</span>
               </span>
               <Button
                 variant="secondary"
+                size="small"
                 aria-label={`Скачать: ${title}`}
                 disabled={download.isPending}
                 onClick={() => download.mutate(format)}

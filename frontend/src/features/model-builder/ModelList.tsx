@@ -1,9 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Workflow } from 'lucide-react'
 import { useId, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { Button } from '../../components/ui/Button'
+import { EmptyState, LoadingList } from '../../components/ui/EmptyState'
 import { ErrorMessage } from '../../components/ui/ErrorMessage'
 import { Field } from '../../components/ui/Field'
+import { ItemList } from '../../components/ui/ItemList'
+import { PageHeader } from '../../components/ui/PageHeader'
 import { describeError } from '../../services/api'
 import { createModel, listModels, listPreparedData } from '../../services/models'
 import type { PreparedData } from '../../types/model'
@@ -73,7 +77,8 @@ function CreateForm({ projectId, prepared, onCancel }: FormProps) {
 }
 
 export function ModelList({ projectId }: { projectId: string }) {
-  const [creating, setCreating] = useState(false)
+  const [params] = useSearchParams()
+  const [creating, setCreating] = useState(params.has('new'))
   const models = useQuery({
     queryKey: ['models', { projectId }],
     queryFn: () => listModels(projectId),
@@ -83,14 +88,13 @@ export function ModelList({ projectId }: { projectId: string }) {
     queryFn: () => listPreparedData(projectId),
     enabled: creating,
   })
+  const isEmpty = models.data?.length === 0
+  const createButton = <Button onClick={() => setCreating(true)}>Создать модель</Button>
 
   return (
-    <section className="mt-12">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
-        <h2 className="text-xl font-semibold">Модели</h2>
-        {!creating && <Button onClick={() => setCreating(true)}>Создать модель</Button>}
-      </div>
-      {creating && prepared.isFetching && <p className="mb-8 text-ash">Ищем данные…</p>}
+    <>
+      <PageHeader title="Модели">{!creating && !isEmpty && createButton}</PageHeader>
+      {creating && prepared.isFetching && <LoadingList label="Ищем подготовленные данные" />}
       {creating && !prepared.isFetching && prepared.data && (
         <CreateForm
           projectId={projectId}
@@ -100,31 +104,27 @@ export function ModelList({ projectId }: { projectId: string }) {
       )}
       {creating && prepared.isError && <ErrorMessage>{describeError(prepared.error)}</ErrorMessage>}
 
-      {models.isPending && <p className="text-ash">Загружаем список…</p>}
+      {models.isPending && <LoadingList label="Загружаем модели" />}
       {models.isError && <ErrorMessage>{describeError(models.error)}</ErrorMessage>}
-      {models.data?.length === 0 && !creating && (
-        <p className="max-w-md text-ash">
-          Модель начинается с небольшой готовой сети, которую можно менять как угодно.
-        </p>
+      {isEmpty && !creating && (
+        <EmptyState
+          icon={Workflow}
+          title="Соберите свою первую сеть"
+          text="Модель начинается с небольшой готовой сети, которая подходит под ваши данные. Её можно сразу обучать или менять: добавлять слои и нейроны, ставить активации."
+        >
+          {createButton}
+        </EmptyState>
       )}
       {models.data && models.data.length > 0 && (
-        <ul className="divide-y divide-seam/60 border-y border-seam/60">
-          {models.data.map(({ id, name, task, updated_at }) => (
-            <li key={id}>
-              <Link
-                to={`/models/${id}`}
-                className="flex flex-wrap items-baseline justify-between gap-x-6 px-2 py-4 hover:bg-plate"
-              >
-                <span className="min-w-0 truncate font-medium">{name}</span>
-                <span className="text-sm text-ash">
-                  {task === 'classification' ? 'Классификация' : 'Регрессия'}, изменена{' '}
-                  {dateFormat.format(new Date(updated_at))}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <ItemList
+          items={models.data.map(({ id, name, task, updated_at }) => ({
+            id,
+            to: `/models/${id}`,
+            title: name,
+            aside: `${task === 'classification' ? 'Классификация' : 'Регрессия'}, изменена ${dateFormat.format(new Date(updated_at))}`,
+          }))}
+        />
       )}
-    </section>
+    </>
   )
 }

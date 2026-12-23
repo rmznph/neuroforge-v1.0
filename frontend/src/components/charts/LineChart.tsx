@@ -103,7 +103,7 @@ export function LineChart({ title, epochs, series, format, domain }: Props) {
                   r={4}
                   fill={color}
                   strokeWidth={2}
-                  className="stroke-graphite"
+                  className="stroke-ground"
                 />
               )}
             </g>

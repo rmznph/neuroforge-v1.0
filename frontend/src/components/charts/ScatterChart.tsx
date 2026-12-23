@@ -55,14 +55,14 @@ export function ScatterChart({ title, points }: Props) {
             strokeDasharray="4 4"
           />
           {points.map(([a, b], i) => (
-            <circle key={i} cx={x(a)} cy={y(b)} r={4} className="fill-steel/60" />
+            <circle key={i} cx={x(a)} cy={y(b)} r={4} className="fill-azure/60" />
           ))}
           {current && (
             <circle
               cx={x(current[0])}
               cy={y(current[1])}
               r={5}
-              className="fill-chalk stroke-graphite"
+              className="fill-chalk stroke-ground"
               strokeWidth={2}
             />
           )}

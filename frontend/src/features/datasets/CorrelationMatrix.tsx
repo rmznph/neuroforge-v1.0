@@ -6,7 +6,7 @@ type Props = { correlation: NonNullable<Profile['correlation']> }
 
 function cellColor(value: number | null): string {
   if (value === null) return 'transparent'
-  const pole = value < 0 ? 'var(--color-bronze)' : 'var(--color-steel)'
+  const pole = value < 0 ? 'var(--color-orchid)' : 'var(--color-azure)'
   return `color-mix(in oklab, ${pole} ${Math.round(Math.abs(value) * 100)}%, var(--color-plate))`
 }
 
@@ -52,7 +52,7 @@ export function CorrelationMatrix({ correlation: { columns, values } }: Props) {
                     className="size-11 min-w-11 rounded-sm text-center text-xs tabular-nums"
                     style={{
                       backgroundColor: cellColor(cell),
-                      color: Math.abs(cell ?? 0) > 0.6 ? 'var(--color-graphite)' : undefined,
+                      color: Math.abs(cell ?? 0) > 0.6 ? 'var(--color-ink)' : undefined,
                     }}
                   >
                     {cell === null ? '—' : cell.toFixed(2).replace('.', ',')}
@@ -66,7 +66,7 @@ export function CorrelationMatrix({ correlation: { columns, values } }: Props) {
       <p className="mt-3 min-h-5 text-sm text-ash">
         {active
           ? `${columns[active[0]]} и ${columns[active[1]]}: ${formatNumber(value)}`
-          : 'Синий: растут вместе. Бронзовый: один растёт, другой падает. Серый: связи почти нет.'}
+          : 'Синий: растут вместе. Розовый: один растёт, другой падает. Серый: связи почти нет.'}
       </p>
     </div>
   )

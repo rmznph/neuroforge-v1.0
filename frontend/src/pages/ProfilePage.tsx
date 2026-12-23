@@ -1,12 +1,16 @@
 import { zodResolver } from '@hookform/resolvers/zod'
+import { useMutation } from '@tanstack/react-query'
+import { LogOut } from 'lucide-react'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { Button } from '../components/ui/Button'
 import { ErrorMessage } from '../components/ui/ErrorMessage'
 import { Field } from '../components/ui/Field'
+import { PageHeader } from '../components/ui/PageHeader'
 import { describeError } from '../services/api'
-import { updateProfile } from '../services/auth'
+import { logout, updateProfile } from '../services/auth'
+import { useSetPlace } from '../stores/place'
 import { useSession } from '../stores/session'
 
 const schema = z.object({
@@ -16,6 +20,12 @@ const schema = z.object({
 export function ProfilePage() {
   const user = useSession((state) => state.user)
   const [saved, setSaved] = useState(false)
+  const leave = useMutation({ mutationFn: logout })
+  useSetPlace({
+    projectId: null,
+    section: null,
+    crumbs: [{ label: 'Проекты', to: '/' }, { label: 'Профиль' }],
+  })
   const { register, handleSubmit, setError, formState } = useForm({
     resolver: zodResolver(schema),
     defaultValues: { name: user?.name ?? '' },
@@ -33,7 +43,7 @@ export function ProfilePage() {
 
   return (
     <>
-      <h1 className="mb-8 text-3xl font-bold">Профиль</h1>
+      <PageHeader title="Профиль" />
       <form onSubmit={submit} noValidate className="max-w-sm space-y-5">
         <Field
           label="Имя"
@@ -52,6 +62,17 @@ export function ProfilePage() {
           </span>
         </div>
       </form>
+      {/* On a wide screen the button is in the menu. */}
+      <div className="mt-12 lg:hidden">
+        <Button variant="secondary" onClick={() => leave.mutate()} disabled={leave.isPending}>
+          <LogOut size={18} aria-hidden /> Выйти
+        </Button>
+        {leave.isError && (
+          <div className="mt-3">
+            <ErrorMessage>{describeError(leave.error)}</ErrorMessage>
+          </div>
+        )}
+      </div>
     </>
   )
 }

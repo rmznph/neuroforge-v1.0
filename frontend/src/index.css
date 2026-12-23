@@ -1,51 +1,201 @@
 @import 'tailwindcss';
 @import '@fontsource-variable/golos-text';
 
-/* Accent colours follow the temper colours of heated steel, from straw to blue. */
+/*
+ * A dark workbench around a glowing network. Teal and amber belong to the network: plus and minus.
+ * Teal also marks the main action. Azure and orchid are for charts, violet for auxiliary blocks.
+ */
 @theme {
   --font-sans: 'Golos Text Variable', system-ui, sans-serif;
-  --color-graphite: #1b2030;
-  --color-plate: #252c3f;
-  --color-seam: #47516d;
-  --color-chalk: #e6eaf4;
-  --color-ash: #a3aec8;
-  --color-straw: #e6bd62;
-  --color-bronze: #c98350;
-  --color-violet: #9a70b8;
-  --color-steel: #5f95dc;
-  --color-alarm: #f59189;
+  --color-ink: #04060f;
+  --color-ground: #0a0e1b;
+  --color-plate: #121829;
+  --color-raise: #1d2540;
+  --color-seam: #303b5f;
+  --color-chalk: #e8edfa;
+  --color-ash: #9ba7c7;
+  --color-teal: #2ee6d0;
+  --color-amber: #f2b33d;
+  --color-azure: #4b8dff;
+  --color-orchid: #e06bc0;
+  --color-violet: #a98bf0;
+  --color-alarm: #ff8189;
+  --shadow-panel: 0 12px 32px -8px rgb(0 0 0 / 0.55);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 @layer base {
   :root {
     color-scheme: dark;
+    scrollbar-color: var(--color-seam) transparent;
+    accent-color: var(--color-teal);
   }
 
   body {
-    @apply bg-graphite font-sans text-chalk;
+    @apply bg-ground font-sans text-chalk;
   }
 
-  button:not(:disabled) {
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  ::selection {
+    background: color-mix(in oklab, var(--color-teal) 35%, transparent);
+  }
+
+  button:not(:disabled),
+  summary {
     cursor: pointer;
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-straw);
+    outline: 2px solid var(--color-teal);
     outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* Panels that float above the canvas. */
+  .panel {
+    @apply rounded-xl border border-seam/70 bg-plate/95 shadow-panel;
+  }
+
+  /* Anything that is pressed answers at once. */
+  .press {
+    transition:
+      transform 160ms var(--ease-out),
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease;
+  }
+  .press:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  input[type='checkbox'] {
+    @apply size-4.5 shrink-0 cursor-pointer appearance-none rounded border border-ash/60 bg-ink bg-center bg-no-repeat;
+  }
+  input[type='checkbox']:hover {
+    @apply border-chalk;
+  }
+  input[type='checkbox']:checked {
+    @apply border-teal bg-teal;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%2304060f' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2 6.5 2.8 2.8L10 3.4'/%3E%3C/svg%3E");
+  }
+
+  .slider {
+    @apply h-5 w-full cursor-pointer appearance-none bg-transparent;
+    --track: linear-gradient(
+      to right,
+      var(--color-azure) var(--filled, 0%),
+      var(--color-seam) var(--filled, 0%)
+    );
+  }
+  .slider::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 2px;
+    background: var(--track);
+  }
+  .slider::-moz-range-track {
+    height: 4px;
+    border-radius: 2px;
+    background: var(--track);
+  }
+  .slider::-webkit-slider-thumb {
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    margin-top: -6px;
+    border-radius: 50%;
+    background: var(--color-azure);
+    border: 3px solid var(--color-plate);
+    outline: 1.5px solid var(--color-azure);
+  }
+  .slider::-moz-range-thumb {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: var(--color-azure);
+    border: 3px solid var(--color-plate);
+    outline: 1.5px solid var(--color-azure);
+  }
+
+  .slider:focus-visible {
+    outline: none;
+  }
+  .slider:focus-visible::-webkit-slider-thumb {
+    outline: 2.5px solid var(--color-teal);
+  }
+  .slider:focus-visible::-moz-range-thumb {
+    outline: 2.5px solid var(--color-teal);
+  }
+
+  .skeleton {
+    @apply rounded-lg bg-plate;
+    animation: breathe 1.4s ease-in-out infinite alternate;
+  }
+
+  /* Small things that come from the button that opened them. */
+  .pop {
+    transition:
+      opacity 150ms var(--ease-out),
+      transform 150ms var(--ease-out);
+
+    @starting-style {
+      opacity: 0;
+      transform: scale(0.97);
+    }
+  }
+  .pop[data-instant] {
+    transition: none;
+  }
+
+  dialog::backdrop {
+    background: rgb(4 6 15 / 0.65);
+  }
+  .sheet {
+    transition: transform 300ms var(--ease-drawer);
+
+    @starting-style {
+      transform: translateX(100%);
+    }
+  }
+}
+
+@keyframes breathe {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 0.9;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .press:active:not(:disabled) {
+    transform: none;
+  }
+  .pop,
+  .sheet {
+    transition: opacity 150ms ease;
+
+    @starting-style {
+      opacity: 0;
+      transform: none;
+    }
   }
 }
 
 /* React Flow is loaded with its page, after this file, hence the doubled class. */
 .react-flow.react-flow {
-  --xy-background-color: var(--color-graphite);
-  --xy-background-pattern-color: var(--color-seam);
+  --xy-background-color: var(--color-ink);
+  --xy-background-pattern-color: color-mix(in oklab, var(--color-seam) 45%, transparent);
   --xy-edge-stroke: var(--color-ash);
   --xy-edge-stroke-width: 2;
-  --xy-edge-stroke-selected: var(--color-straw);
-  --xy-connectionline-stroke: var(--color-straw);
-  --xy-controls-button-background-color: var(--color-plate);
-  --xy-controls-button-background-color-hover: var(--color-seam);
-  --xy-controls-button-border-color: var(--color-seam);
-  --xy-controls-button-color: var(--color-chalk);
+  --xy-edge-stroke-selected: var(--color-teal);
+  --xy-connectionline-stroke: var(--color-teal);
   --xy-attribution-background-color: transparent;
 }

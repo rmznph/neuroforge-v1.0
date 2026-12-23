@@ -25,7 +25,7 @@ export function BarChart({ column }: { column: Column }) {
               {label}
             </span>
             <span
-              className="h-3 rounded-r bg-steel"
+              className="h-3 rounded-r bg-azure"
               style={{ width: `${Math.max(0.5, (count / max) * 100)}%` }}
             />
             <span className="text-right text-ash tabular-nums">{count}</span>

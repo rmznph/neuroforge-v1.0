@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { architectureSchema } from './model'
-import { trainingRunSchema } from './training'
+import { snapshotSchema, trainingRunSchema } from './training'
 
 const run = trainingRunSchema.shape
 
@@ -18,12 +18,21 @@ export const savedModelSummarySchema = z.object({
 })
 
 const featureSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('numeric'), name: z.string(), fill: z.number().nullable() }),
+  z.object({
+    kind: z.literal('numeric'),
+    name: z.string(),
+    fill: z.number().nullable(),
+    // Older models do not know the range of their data.
+    low: z.number().optional(),
+    high: z.number().optional(),
+    outputs: z.array(z.string()),
+  }),
   z.object({
     kind: z.literal('categorical'),
     name: z.string(),
     fill: z.string().nullable(),
     categories: z.array(z.string()),
+    outputs: z.array(z.string()),
   }),
 ])
 
@@ -58,6 +67,7 @@ export const predictionResponseSchema = z.object({
   predictions: z.array(predictionSchema),
   warnings: z.array(z.string()),
   inference_time_ms: z.number(),
+  network: snapshotSchema.optional(),
 })
 
 export const filePredictionSchema = z.object({

@@ -1,8 +1,12 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { Play } from 'lucide-react'
 import { useId, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
+import { Term } from '../../components/help/Term'
+import type { TermId } from '../../components/help/glossary'
 import { Button } from '../../components/ui/Button'
 import { ErrorMessage } from '../../components/ui/ErrorMessage'
+import { Label } from '../../components/ui/Field'
 import { NumberField, type Setting } from '../../components/ui/NumberField'
 import { Select } from '../../components/ui/Select'
 import { describeRefusal } from '../../services/api'
@@ -37,6 +41,7 @@ const EPOCHS: Setting = {
   key: 'epochs',
   label: 'Эпохи',
   hint: 'Сколько раз сеть увидит все данные',
+  term: 'epoch',
   min: 1,
   max: 10_000,
   integer: true,
@@ -45,6 +50,7 @@ const BATCH: Setting = {
   key: 'batch_size',
   label: 'Размер батча',
   hint: 'Строк на один шаг обучения',
+  term: 'batch',
   min: 1,
   max: 100_000,
   integer: true,
@@ -53,6 +59,7 @@ const RATE: Setting = {
   key: 'learning_rate',
   label: 'Скорость обучения',
   hint: 'Если ошибка скачет или растёт, уменьшите',
+  term: 'learning_rate',
   min: 1e-8,
   max: 10,
 }
@@ -60,6 +67,7 @@ const DECAY: Setting = {
   key: 'weight_decay',
   label: 'Weight decay',
   hint: 'Штраф за большие веса',
+  term: 'weight_decay',
   min: 0,
   max: 1,
 }
@@ -67,6 +75,7 @@ const SEED: Setting = {
   key: 'seed',
   label: 'Seed',
   hint: 'С тем же числом результат повторится',
+  term: 'seed',
   min: 0,
   max: 2 ** 32 - 1,
   integer: true,
@@ -92,13 +101,18 @@ const DEFAULTS: Omit<RunSettings, 'version_number'> = {
   },
 }
 
-function Labelled({ label, hint, children }: { label: string; hint?: string; children: (id: string) => ReactNode }) {
+type LabelledProps = {
+  label: string
+  hint?: string
+  term?: TermId
+  children: (id: string) => ReactNode
+}
+
+function Labelled({ label, hint, term, children }: LabelledProps) {
   const id = useId()
   return (
     <div className="[&_select]:h-[42px] [&_select]:w-full">
-      <label htmlFor={id} className="mb-1.5 block text-sm font-medium">
-        {label}
-      </label>
+      <Label htmlFor={id} text={label} term={term} />
       {children(id)}
       {hint && <p className="mt-1.5 text-sm text-ash">{hint}</p>}
     </div>
@@ -178,6 +192,7 @@ export function RunForm({ modelId, task, versions, previous }: Props) {
       <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
         <Labelled
           label="Движок"
+          term="engine"
           hint={
             engine === 'numpy'
               ? 'Написан с нуля. Быстрее на маленьких сетях.'
@@ -219,7 +234,7 @@ export function RunForm({ modelId, task, versions, previous }: Props) {
         </Labelled>
         {number(EPOCHS)}
         {number(BATCH)}
-        <Labelled label="Оптимизатор">
+        <Labelled label="Оптимизатор" term="optimizer">
           {(id) => (
             <Select
               id={id}
@@ -237,17 +252,19 @@ export function RunForm({ modelId, task, versions, previous }: Props) {
       </div>
 
       <div className="space-y-4">
-        <label className="flex items-center gap-2.5">
-          <input
-            type="checkbox"
-            className="size-4 accent-straw"
-            checked={config.early_stopping !== null}
-            onChange={(event) =>
-              setConfig({ ...config, early_stopping: event.target.checked ? 10 : null })
-            }
-          />
-          Остановиться раньше, если ошибка на валидации перестала падать
-        </label>
+        <div className="flex items-center gap-2">
+          <label className="flex items-center gap-2.5">
+            <input
+              type="checkbox"
+              checked={config.early_stopping !== null}
+              onChange={(event) =>
+                setConfig({ ...config, early_stopping: event.target.checked ? 10 : null })
+              }
+            />
+            Остановиться раньше, если ошибка на валидации перестала падать
+          </label>
+          <Term id="early_stopping" />
+        </div>
         {config.early_stopping !== null && <div className="max-w-60">{number(PATIENCE)}</div>}
       </div>
 
@@ -279,7 +296,7 @@ export function RunForm({ modelId, task, versions, previous }: Props) {
 
       {create.isError && <ErrorMessage>{describeRefusal(create.error)}</ErrorMessage>}
       <Button type="submit" disabled={create.isPending}>
-        Начать обучение
+        <Play size={18} aria-hidden /> Начать обучение
       </Button>
     </form>
   )

@@ -1,11 +1,14 @@
 import { expect, test } from 'vitest'
+import { toColumns } from '../network/columns'
 import type { Block } from './blocks'
 import {
   addConnection,
+  addLayer,
   alignBlocks,
   fitToData,
   fromArchitecture,
   insertBlock,
+  removableLayer,
   removeBlocks,
   swapBlocks,
   swapPartner,
@@ -104,4 +107,27 @@ test('ends are fitted to the data', () => {
   const nodes = fitToData(graph.nodes, { ...data, task: 'regression', features: 9, classes: null })
   expect(nodes[0]?.data.block).toEqual({ type: 'input', features: 9 })
   expect(nodes[3]?.data.block).toEqual({ type: 'output', units: 1 })
+})
+
+test('a layer comes with an activation and goes after the selected one', () => {
+  const ids = ['new', 'act']
+  const columns = toColumns(toArchitecture(graph)).columns
+  const add = (selected?: string) => {
+    const left = [...ids]
+    return addLayer(graph, columns, selected, () => left.shift()!)
+  }
+  expect(path(add())).toEqual(['in', 'dense', 'relu', 'new', 'act', 'out'])
+  // Not between the layer and its own activation.
+  expect(path(add('dense'))).toEqual(['in', 'dense', 'relu', 'new', 'act', 'out'])
+  expect(path(add('in'))).toEqual(['in', 'new', 'act', 'dense', 'relu', 'out'])
+  expect(path(add('out'))).toEqual(['in', 'dense', 'relu', 'new', 'act', 'out'])
+  expect(add().nodes.filter(({ selected }) => selected).map(({ id }) => id)).toEqual(['new'])
+})
+
+test('only a hidden layer can be taken away', () => {
+  const { columns } = toColumns(toArchitecture(graph))
+  expect(removableLayer(columns, 'relu')?.id).toBe('dense')
+  expect(removableLayer(columns, 'out')?.id).toBe('dense')
+  const bare = toColumns(toArchitecture(removeBlocks(graph, ['dense', 'relu'])))
+  expect(removableLayer(bare.columns, undefined)).toBeUndefined()
 })

@@ -87,9 +87,25 @@ export const epochSchema = z.object({
   gradient_norms: z.record(z.string(), z.number()),
 })
 
+const layerSnapshotSchema = z.object({
+  id: z.string(),
+  size: z.number(),
+  neurons: z.array(z.number()),
+  values: z.array(z.number()).nullish(),
+  biases: z.array(z.number()).nullish(),
+  weights: z.array(z.array(z.number())).nullish(),
+})
+
+/** A picture of a network with real numbers: some neurons of every layer. */
+export const snapshotSchema = z.object({ layers: z.array(layerSnapshotSchema) })
+
+/** A picture of the network after some epoch. */
+export const frameSchema = snapshotSchema.extend({ epoch: z.number() })
+
 export const trainingUpdateSchema = z.object({
   run: trainingRunSchema,
   epochs: z.array(epochSchema),
+  network: snapshotSchema.nullable(),
 })
 
 const curveSchema = z.array(z.tuple([z.number(), z.number()])).nullish()
@@ -143,6 +159,8 @@ export type ComparedRun = z.infer<typeof comparisonSchema>[number]
 export type TrainingConfig = z.infer<typeof trainingConfigSchema>
 export type Optimizer = TrainingConfig['optimizer']
 export type TrainingRun = z.infer<typeof trainingRunSchema>
+export type Snapshot = z.infer<typeof snapshotSchema>
+export type Frame = z.infer<typeof frameSchema>
 export type Epoch = z.infer<typeof epochSchema>
 export type TrainingUpdate = z.infer<typeof trainingUpdateSchema>
 /** What defines a run, together with the model. */

@@ -1,8 +1,9 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useId, useState } from 'react'
+import { Term } from '../../components/help/Term'
 import { Button } from '../../components/ui/Button'
 import { ErrorMessage } from '../../components/ui/ErrorMessage'
-import { Field } from '../../components/ui/Field'
+import { Field, Label } from '../../components/ui/Field'
 import { Select } from '../../components/ui/Select'
 import { useDebounced } from '../../hooks/useDebounced'
 import { describeError } from '../../services/api'
@@ -21,7 +22,10 @@ const MAX_SEED = 2 ** 32 - 1
 const wholeNumber = (text: string, max: number) =>
   Math.min(max, Math.max(0, Math.trunc(Number(text) || 0)))
 
-export function PreparationForm({ datasetId, profile }: { datasetId: string; profile: Profile }) {
+type Props = { datasetId: string; profile: Profile; onPrepared: () => void }
+
+export function PreparationForm({ datasetId, profile, onPrepared }: Props) {
+  const id = useId()
   const queryClient = useQueryClient()
   const [config, setConfig] = useState(() => defaultConfig(profile))
   const { split } = config
@@ -40,7 +44,10 @@ export function PreparationForm({ datasetId, profile }: { datasetId: string; pro
 
   const prepare = useMutation({
     mutationFn: () => createPreparation(datasetId, config),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['preparations', datasetId] }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['preparations', datasetId] })
+      onPrepared()
+    },
   })
 
   const update = (changes: Partial<PreparationConfig>) => setConfig({ ...config, ...changes })
@@ -75,25 +82,31 @@ export function PreparationForm({ datasetId, profile }: { datasetId: string; pro
       }}
     >
       <section>
-        <h2 className="mb-4 text-xl font-semibold">Что предсказывать</h2>
+        <h2 className="mb-4 text-lg font-semibold">Что предсказывать</h2>
         <div className="flex flex-wrap gap-6">
-          <label className="min-w-0">
-            <span className="mb-1.5 block text-sm font-medium">Целевой столбец</span>
+          <div className="min-w-0">
+            <Label htmlFor={`${id}-target`} text="Целевой столбец" term="target" />
             <Select
+              id={`${id}-target`}
               value={config.target}
               options={profile.columns.map(({ name }) => [name, name] as const)}
               onChange={changeTarget}
             />
-          </label>
-          <label>
-            <span className="mb-1.5 block text-sm font-medium">Задача</span>
-            <Select value={config.task} options={TASKS} onChange={(task) => update({ task })} />
-          </label>
+          </div>
+          <div>
+            <Label htmlFor={`${id}-task`} text="Задача" term="task" />
+            <Select
+              id={`${id}-task`}
+              value={config.task}
+              options={TASKS}
+              onChange={(task) => update({ task })}
+            />
+          </div>
         </div>
       </section>
 
       <section>
-        <h2 className="mb-1 text-xl font-semibold">По каким признакам</h2>
+        <h2 className="mb-1 text-lg font-semibold">По каким признакам</h2>
         <p className="mb-4 max-w-prose text-ash">
           Снимите отметку со столбцов, которые не помогают предсказанию, например с номеров и имён.
         </p>
@@ -106,14 +119,15 @@ export function PreparationForm({ datasetId, profile }: { datasetId: string; pro
       </section>
 
       <section>
-        <h2 className="mb-1 text-xl font-semibold">Как разделить строки</h2>
+        <h2 className="mb-1 text-lg font-semibold">Как разделить строки</h2>
         <p className="mb-4 max-w-prose text-ash">
-          На обучающую выборку останется {split.train}%. Заполнение и масштаб считаются только по
-          ней.
+          На обучающую выборку <Term id="train" /> останется {split.train}%. Заполнение и масштаб
+          считаются только по ней.
         </p>
         <div className="grid max-w-xl gap-5 sm:grid-cols-3">
           <Field
             label="Валидационная, %"
+            term="validation"
             type="number"
             min={0}
             max={90}
@@ -122,6 +136,7 @@ export function PreparationForm({ datasetId, profile }: { datasetId: string; pro
           />
           <Field
             label="Тестовая, %"
+            term="test"
             type="number"
             min={0}
             max={90}
@@ -130,6 +145,7 @@ export function PreparationForm({ datasetId, profile }: { datasetId: string; pro
           />
           <Field
             label="Random Seed"
+            term="seed"
             type="number"
             min={0}
             max={MAX_SEED}
@@ -148,7 +164,7 @@ export function PreparationForm({ datasetId, profile }: { datasetId: string; pro
                 onChange={(event) =>
                   update({ split: { ...split, stratify: event.target.checked } })
                 }
-                className="accent-straw"
+               
               />
               Сохранить доли классов в каждой выборке
             </label>
@@ -158,7 +174,7 @@ export function PreparationForm({ datasetId, profile }: { datasetId: string; pro
               type="checkbox"
               checked={config.drop_duplicates}
               onChange={(event) => update({ drop_duplicates: event.target.checked })}
-              className="accent-straw"
+             
             />
             Удалить повторяющиеся строки
           </label>
@@ -170,7 +186,7 @@ export function PreparationForm({ datasetId, profile }: { datasetId: string; pro
           <ErrorMessage>Оставьте на обучающую выборку не меньше {MIN_TRAIN}%.</ErrorMessage>
         )}
         {generalIssues.map(({ message, severity }) => (
-          <p key={message} className={severity === 'error' ? 'text-alarm' : 'text-straw'}>
+          <p key={message} className={severity === 'error' ? 'text-alarm' : 'text-amber'}>
             {message}
           </p>
         ))}

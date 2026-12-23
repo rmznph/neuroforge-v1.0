@@ -31,7 +31,7 @@ function ResultTable({ result }: { result: Result }) {
       )}
       <div className="max-h-96 overflow-auto">
         <table className="w-full text-left text-sm whitespace-nowrap tabular-nums">
-          <thead className="sticky top-0 bg-graphite">
+          <thead className="sticky top-0 bg-ground">
             <tr>
               {order.map(({ name, isAdded }) => (
                 <th key={name} className={`px-3 py-2 font-medium ${isAdded ? '' : 'text-ash'}`}>
@@ -122,12 +122,12 @@ export function FilePrediction({ model }: { model: SavedModel }) {
               {formatNumber(result.inference_time_ms)} мс.
             </p>
             {result.failed > 0 && (
-              <p className="text-straw">
+              <p className="text-amber">
                 Без ответа осталось: {formatRows(result.failed)}. Причина указана в таблице.
               </p>
             )}
             {result.warnings.map((text) => (
-              <p key={text} className="text-straw">
+              <p key={text} className="text-amber">
                 {text}
               </p>
             ))}

@@ -1,5 +1,11 @@
 import { z } from 'zod'
-import { comparisonSchema, reportSchema, trainingRunSchema, type RunSettings } from '../types/training'
+import {
+  comparisonSchema,
+  frameSchema,
+  reportSchema,
+  trainingRunSchema,
+  type RunSettings,
+} from '../types/training'
 import { request, requestVoid } from './api'
 
 export const listRuns = (modelId: string) =>
@@ -15,6 +21,10 @@ export const compareRuns = (ids: string[]) =>
   )
 
 export const getReport = (id: string) => request(reportSchema, `/training-runs/${id}/report`)
+
+/** Pictures of the network in some epochs, the first epochs are filmed in detail. */
+export const listFrames = (id: string) =>
+  request(z.array(frameSchema), `/training-runs/${id}/frames`)
 
 export const updateRun = (id: string, changes: { name: string; note: string }) =>
   request(trainingRunSchema, `/training-runs/${id}`, { method: 'PATCH', body: changes })

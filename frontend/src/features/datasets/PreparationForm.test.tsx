@@ -42,7 +42,7 @@ function renderForm() {
   })
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <PreparationForm datasetId="d1" profile={profile} />
+      <PreparationForm datasetId="d1" profile={profile} onPrepared={vi.fn()} />
     </QueryClientProvider>,
   )
 }

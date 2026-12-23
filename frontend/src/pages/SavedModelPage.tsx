@@ -1,14 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Pencil, Trash2 } from 'lucide-react'
 import { useId, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Button } from '../components/ui/Button'
+import { confirm } from '../components/ui/Confirm'
+import { Dialog } from '../components/ui/Dialog'
 import { ErrorMessage } from '../components/ui/ErrorMessage'
 import { Facts } from '../components/ui/Facts'
 import { Field } from '../components/ui/Field'
 import { Select } from '../components/ui/Select'
+import { Tabs, useTab } from '../components/ui/Tabs'
 import { MetricTable } from '../features/analytics/Quality'
 import { FilePrediction } from '../features/inference/FilePrediction'
-import { initialValues, PredictionForm, readValues } from '../features/inference/PredictionForm'
+import { Playground } from '../features/inference/Playground'
+import { initialValues, readValues } from '../features/inference/values'
 import { ExportModel } from '../features/registry/ExportModel'
 import { describeNetwork, describeSettings } from '../features/training/labels'
 import { describeError, describeRefusal } from '../services/api'
@@ -18,6 +23,7 @@ import {
   listSavedModels,
   updateSavedModel,
 } from '../services/registry'
+import { useSetPlace } from '../stores/place'
 import type { SavedModel } from '../types/registry'
 import { formatDuration } from '../utils/format'
 
@@ -29,11 +35,29 @@ export function SavedModelPage() {
     queryKey: ['saved-models', savedId],
     queryFn: () => getSavedModel(savedId),
   })
-  if (model.isPending) return <p className="text-ash">Загружаем модель…</p>
+  useSetPlace(
+    model.data
+      ? {
+          projectId: model.data.project_id,
+          section: 'saved',
+          crumbs: [{ label: model.data.name }],
+        }
+      : null,
+  )
+  if (model.isPending) {
+    return (
+      <div role="status" aria-label="Загружаем модель" className="space-y-4 p-4 lg:p-6">
+        <div className="skeleton h-9 w-64" />
+        <div className="skeleton h-[60dvh]" />
+      </div>
+    )
+  }
   if (model.isError) {
     const notFound = 'Такой модели нет. Возможно, её удалили.'
     return (
-      <ErrorMessage>{describeError(model.error, { 404: notFound, 422: notFound })}</ErrorMessage>
+      <div className="p-4 lg:p-8">
+        <ErrorMessage>{describeError(model.error, { 404: notFound, 422: notFound })}</ErrorMessage>
+      </div>
     )
   }
   // The answers of one model must not stay on the page of another.
@@ -53,12 +77,13 @@ function EditForm({ model, onClose }: { model: SavedModel; onClose: () => void }
   })
   return (
     <form
-      className="mt-6 max-w-xl space-y-4"
+      className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault()
         save.mutate()
       }}
     >
+      <h2 className="text-lg font-semibold">Изменение модели</h2>
       <Field
         label="Название"
         hint="Изменится у всех версий."
@@ -100,66 +125,85 @@ function Header({ model }: { model: SavedModel }) {
   const remove = useMutation({
     mutationFn: () => deleteSavedModel(model.id),
     onSuccess: async () => {
-      await navigate(`/projects/${model.project_id}`)
+      await navigate(`/projects/${model.project_id}/saved`)
       queryClient.removeQueries({ queryKey: ['saved-models', model.id] })
       await queryClient.invalidateQueries({ queryKey: ['saved-models'] })
     },
   })
+  const askToRemove = async () => {
+    const isAgreed = await confirm({
+      title: `Удалить «${model.name}», версию ${model.version}?`,
+      text: 'Восстановить её не получится. Запуск обучения останется.',
+      action: 'Удалить модель',
+    })
+    if (isAgreed) remove.mutate()
+  }
   return (
-    <div>
-      <Link to={`/projects/${model.project_id}`} className="text-ash underline hover:text-chalk">
-        К проекту
-      </Link>
-      <h1 className="mt-3 text-3xl font-bold wrap-anywhere">{model.name}</h1>
-      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-ash">
-        {versions.length > 1 ? (
-          <>
-            <label htmlFor={id}>Версия</label>
+    <div className="px-4 py-3 lg:px-6">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+        <div className="mr-auto min-w-0">
+          <h1 className="text-xl font-bold wrap-anywhere">{model.name}</h1>
+          <p className="flex flex-wrap gap-x-3 text-sm text-ash">
+            Версия {model.version}, сохранена {dateFormat.format(new Date(model.created_at))}
+            {model.run_id && (
+              <Link
+                to={`/training/${model.run_id}`}
+                className="underline decoration-seam underline-offset-4 hover:text-chalk"
+              >
+                Как её обучали
+              </Link>
+            )}
+          </p>
+        </div>
+        {versions.length > 1 && (
+          <div className="flex items-center gap-2 text-sm">
+            <label htmlFor={id} className="text-ash">
+              Версия
+            </label>
             <Select
               id={id}
               value={model.id}
               options={versions.map((item) => [item.id, String(item.version)] as const)}
               onChange={(next) => void navigate(`/saved/${next}`)}
             />
-          </>
-        ) : (
-          <span>Версия {model.version}</span>
-        )}
-        <span>сохранена {dateFormat.format(new Date(model.created_at))}</span>
-        {model.run_id && (
-          <Link to={`/training/${model.run_id}`} className="underline hover:text-chalk">
-            Как её обучали
-          </Link>
-        )}
-      </div>
-      {isEditing ? (
-        <EditForm model={model} onClose={() => setIsEditing(false)} />
-      ) : (
-        <>
-          {model.description && (
-            <p className="mt-4 max-w-prose whitespace-pre-line wrap-anywhere">
-              {model.description}
-            </p>
-          )}
-          <div className="mt-6 flex flex-wrap gap-3">
-            <Button variant="secondary" onClick={() => setIsEditing(true)}>
-              Изменить
-            </Button>
-            <Button
-              variant="danger"
-              disabled={remove.isPending}
-              onClick={() => {
-                const question = `Удалить «${model.name}», версию ${model.version}? Восстановить её не получится.`
-                if (window.confirm(question)) remove.mutate()
-              }}
-            >
-              Удалить
-            </Button>
           </div>
-        </>
+        )}
+        <div className="flex gap-1">
+          <Button
+            variant="quiet"
+            size="icon"
+            aria-label="Изменить модель"
+            title="Изменить название и описание"
+            onClick={() => setIsEditing(true)}
+          >
+            <Pencil size={18} aria-hidden />
+          </Button>
+          <Button
+            variant="quiet"
+            size="icon"
+            aria-label="Удалить модель"
+            title="Удалить модель"
+            disabled={remove.isPending}
+            onClick={() => void askToRemove()}
+          >
+            <Trash2 size={18} aria-hidden />
+          </Button>
+        </div>
+      </div>
+      {model.description && (
+        <p className="mt-2 max-w-prose whitespace-pre-line wrap-anywhere">{model.description}</p>
+      )}
+      {isEditing && (
+        <Dialog
+          label="Изменение модели"
+          onClose={() => setIsEditing(false)}
+          className="pop m-auto w-[min(32rem,calc(100vw-2rem))] rounded-2xl p-6"
+        >
+          <EditForm model={model} onClose={() => setIsEditing(false)} />
+        </Dialog>
       )}
       {remove.isError && (
-        <div className="mt-4">
+        <div className="mt-3">
           <ErrorMessage>{describeError(remove.error)}</ErrorMessage>
         </div>
       )}
@@ -186,54 +230,46 @@ function ApiExample({ model }: { model: SavedModel }) {
   )
 }
 
+const TABS = [
+  ['file', 'Файл с таблицей'],
+  ['quality', 'Качество'],
+  ['export', 'Скачать'],
+  ['structure', 'Как устроена'],
+] as const
+
 function Content({ model }: { model: SavedModel }) {
-  const [mode, setMode] = useState<'row' | 'file'>('row')
+  const tab = useTab(TABS)
   const { training } = model
   return (
-    <div className="space-y-12">
+    <>
       <Header model={model} />
-      <section>
-        <h2 className="mb-4 text-xl font-semibold">Проверить на новых данных</h2>
-        <div role="group" aria-label="Что проверить" className="mb-6 flex flex-wrap gap-3">
-          {(['row', 'file'] as const).map((item) => (
-            <button
-              key={item}
-              type="button"
-              aria-pressed={mode === item}
-              onClick={() => setMode(item)}
-              className={`border-b-2 px-1 py-1 ${mode === item ? 'border-straw' : 'border-transparent text-ash hover:text-chalk'}`}
-            >
-              {item === 'row' ? 'Один объект' : 'Файл с таблицей'}
-            </button>
-          ))}
-        </div>
-        {/* Both stay on the page, so switching does not lose what was entered. */}
-        <div hidden={mode !== 'row'}>
-          <PredictionForm model={model} />
-        </div>
-        <div hidden={mode !== 'file'}>
+      <Playground model={model} />
+      <div className="mx-auto max-w-5xl px-4 pt-6 pb-16 lg:px-8">
+        <Tabs label="Разделы модели" tabs={TABS} />
+        {/* Stays on the page, so that the answers are not lost when another tab is opened. */}
+        <div hidden={tab !== 'file'}>
           <FilePrediction model={model} />
         </div>
-        <div className="mt-8">
-          <ApiExample model={model} />
-        </div>
-      </section>
-      <ExportModel model={model} />
-      <section>
-        <h2 className="mb-4 text-xl font-semibold">Качество при обучении</h2>
-        <MetricTable task={model.task} metrics={model.metrics} />
-      </section>
-      <section>
-        <h2 className="mb-4 text-xl font-semibold">Как устроена</h2>
-        <p className="mb-6 max-w-3xl">{describeNetwork(model.architecture).join(', ')}</p>
-        <Facts
-          items={[
-            ...describeSettings({ ...training, task: model.task, engine: model.engine }),
-            ['Пройдено эпох', String(training.epochs_done)],
-            ['Время обучения', formatDuration(training.seconds)],
-          ]}
-        />
-      </section>
-    </div>
+        {tab === 'quality' && <MetricTable task={model.task} metrics={model.metrics} />}
+        {tab === 'export' && (
+          <div className="space-y-8">
+            <ExportModel model={model} />
+            <ApiExample model={model} />
+          </div>
+        )}
+        {tab === 'structure' && (
+          <>
+            <p className="mb-6 max-w-3xl">{describeNetwork(model.architecture).join(', ')}</p>
+            <Facts
+              items={[
+                ...describeSettings({ ...training, task: model.task, engine: model.engine }),
+                ['Пройдено эпох', String(training.epochs_done)],
+                ['Время обучения', formatDuration(training.seconds)],
+              ]}
+            />
+          </>
+        )}
+      </div>
+    </>
   )
 }

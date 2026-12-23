@@ -2,7 +2,9 @@ import { useQuery } from '@tanstack/react-query'
 import { useId, useState, type ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { LineChart, type Series } from '../components/charts/LineChart'
+import { LoadingList } from '../components/ui/EmptyState'
 import { ErrorMessage } from '../components/ui/ErrorMessage'
+import { PageHeader } from '../components/ui/PageHeader'
 import { Select } from '../components/ui/Select'
 import {
   bestIndex,
@@ -15,13 +17,14 @@ import {
 } from '../features/training/labels'
 import { describeRefusal } from '../services/api'
 import { compareRuns } from '../services/training'
+import { useSetPlace } from '../stores/place'
 import type { ComparedRun, Split } from '../types/training'
 import { formatDuration, formatNumber, formatPercent } from '../utils/format'
 
 // Checked for colour blindness together. Dashes tell the lines apart without colour.
 const STYLES = [
-  { color: 'var(--color-steel)' },
-  { color: 'var(--color-bronze)', dash: '8 4' },
+  { color: 'var(--color-azure)' },
+  { color: '#c98350', dash: '8 4' },
   { color: '#2fae95', dash: '2 4' },
   { color: '#b5478f', dash: '12 3 2 3' },
 ]
@@ -72,7 +75,7 @@ function RunTable({ items, rows }: { items: ComparedRun[]; rows: Row[] }) {
               {cells.map((cell, i) => (
                 <td
                   key={i}
-                  className={`px-3 py-2 align-top tabular-nums ${isMarked?.(i) ? 'font-semibold text-straw' : ''}`}
+                  className={`px-3 py-2 align-top tabular-nums ${isMarked?.(i) ? 'font-semibold text-teal' : ''}`}
                 >
                   {cell}
                 </td>
@@ -141,15 +144,15 @@ function Comparison({ items }: { items: ComparedRun[] }) {
   }
 
   return (
-    <div className="mt-8 space-y-12">
+    <div className="space-y-12">
       {!hasSameData && (
-        <p className="max-w-2xl text-straw">
+        <p className="max-w-2xl text-amber">
           Запуски обучены на разных данных, поэтому их метрики сравнивать напрямую нельзя.
         </p>
       )}
       <section>
         <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-3">
-          <h2 className="text-xl font-semibold">Результаты</h2>
+          <h2 className="text-lg font-semibold">Результаты</h2>
           {splits.length > 0 && (
             <div className="flex items-center gap-3">
               <label htmlFor={id} className="text-sm text-ash">
@@ -184,11 +187,10 @@ function Comparison({ items }: { items: ComparedRun[] }) {
       </section>
 
       <section>
-        <h2 className="mb-3 text-xl font-semibold">Отличия в настройках</h2>
+        <h2 className="mb-3 text-lg font-semibold">Отличия в настройках</h2>
         <label className="mb-3 flex w-fit items-center gap-2.5 text-sm">
           <input
             type="checkbox"
-            className="size-4 accent-straw"
             checked={showsAll}
             onChange={(event) => setShowsAll(event.target.checked)}
           />
@@ -213,6 +215,7 @@ function Comparison({ items }: { items: ComparedRun[] }) {
 export function ComparePage() {
   const { projectId = '' } = useParams()
   const [params] = useSearchParams()
+  useSetPlace({ projectId, section: 'experiments', crumbs: [{ label: 'Сравнение' }] })
   const ids = params.getAll('run')
   const comparison = useQuery({
     queryKey: ['runs', 'comparison', ids],
@@ -223,20 +226,10 @@ export function ComparePage() {
   })
   return (
     <>
-      <Link
-        to={`/projects/${projectId}/experiments`}
-        className="text-ash underline hover:text-chalk"
-      >
-        К экспериментам
-      </Link>
-      <h1 className="mt-3 text-3xl font-bold">Сравнение</h1>
-      {ids.length < 2 && <p className="mt-6 text-ash">Выберите хотя бы два запуска.</p>}
-      {comparison.isLoading && <p className="mt-6 text-ash">Загружаем запуски…</p>}
-      {comparison.isError && (
-        <div className="mt-6">
-          <ErrorMessage>{describeRefusal(comparison.error)}</ErrorMessage>
-        </div>
-      )}
+      <PageHeader title="Сравнение" />
+      {ids.length < 2 && <p className="text-ash">Выберите хотя бы два запуска в «Экспериментах».</p>}
+      {comparison.isLoading && <LoadingList label="Загружаем запуски" />}
+      {comparison.isError && <ErrorMessage>{describeRefusal(comparison.error)}</ErrorMessage>}
       {comparison.data && <Comparison key={ids.join()} items={comparison.data} />}
     </>
   )

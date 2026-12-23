@@ -1,6 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
+import { BrainCircuit } from 'lucide-react'
 import { Link } from 'react-router'
+import { buttonClass } from '../../components/ui/Button'
+import { EmptyState, LoadingList } from '../../components/ui/EmptyState'
 import { ErrorMessage } from '../../components/ui/ErrorMessage'
+import { ItemList } from '../../components/ui/ItemList'
+import { PageHeader } from '../../components/ui/PageHeader'
 import { describeError } from '../../services/api'
 import { listSavedModels } from '../../services/registry'
 import type { SavedModelSummary } from '../../types/registry'
@@ -22,34 +27,32 @@ export function SavedModelList({ projectId }: { projectId: string }) {
     queryFn: () => listSavedModels(projectId),
   })
   return (
-    <section className="mt-12">
-      <h2 className="mb-4 text-xl font-semibold">Обученные модели</h2>
-      {models.isPending && <p className="text-ash">Загружаем список…</p>}
+    <>
+      <PageHeader title="Обученные модели" />
+      {models.isPending && <LoadingList label="Загружаем модели" />}
       {models.isError && <ErrorMessage>{describeError(models.error)}</ErrorMessage>}
       {models.data?.length === 0 && (
-        <p className="max-w-md text-ash">
-          Здесь появятся сети, готовые отвечать на новых данных. Обучите модель и нажмите
-          «Сохранить модель» на странице запуска.
-        </p>
+        <EmptyState
+          icon={BrainCircuit}
+          title="Здесь будут сети, которым можно задавать вопросы"
+          text="Обучите модель и нажмите «Сохранить модель» на странице запуска. После этого сеть сможет отвечать на новых данных, и её можно будет скачать."
+        >
+          <Link to={`/projects/${projectId}/models`} className={buttonClass()}>
+            Перейти к моделям
+          </Link>
+        </EmptyState>
       )}
       {models.data && models.data.length > 0 && (
-        <ul className="divide-y divide-seam/60 border-y border-seam/60">
-          {models.data.map((model) => (
-            <li key={model.id}>
-              <Link
-                to={`/saved/${model.id}`}
-                className="flex flex-wrap items-baseline justify-between gap-x-6 px-2 py-4 hover:bg-plate"
-              >
-                <span className="flex min-w-0 gap-2">
-                  <span className="truncate font-medium">{model.name}</span>
-                  <span className="shrink-0 text-ash">версия {model.version}</span>
-                </span>
-                <span className="text-sm text-ash">{describeQuality(model)}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <ItemList
+          items={models.data.map((model) => ({
+            id: model.id,
+            to: `/saved/${model.id}`,
+            title: model.name,
+            note: `Версия ${model.version}`,
+            aside: describeQuality(model),
+          }))}
+        />
       )}
-    </section>
+    </>
   )
 }

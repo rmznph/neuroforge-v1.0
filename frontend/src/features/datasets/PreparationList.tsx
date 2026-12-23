@@ -1,4 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
+import { ArrowRight } from 'lucide-react'
+import { Link } from 'react-router'
+import { buttonClass } from '../../components/ui/Button'
 import { ErrorMessage } from '../../components/ui/ErrorMessage'
 import { describeError } from '../../services/api'
 import { listPreparations } from '../../services/datasets'
@@ -68,7 +71,7 @@ function Report({ report }: { report: PreparationReport }) {
       </div>
       {hiddenClasses > 0 && <p className="text-ash">Не показано классов: {hiddenClasses}</p>}
       {report.warnings.map((warning) => (
-        <p key={warning} className="text-straw">
+        <p key={warning} className="text-amber">
           {warning}
         </p>
       ))}
@@ -101,7 +104,7 @@ function Item({ preparation }: { preparation: Preparation }) {
   )
 }
 
-export function PreparationList({ datasetId }: { datasetId: string }) {
+export function PreparationList({ datasetId, projectId }: { datasetId: string; projectId: string }) {
   const preparations = useQuery({
     queryKey: ['preparations', datasetId],
     queryFn: () => listPreparations(datasetId),
@@ -113,10 +116,17 @@ export function PreparationList({ datasetId }: { datasetId: string }) {
   if (!preparations.data?.length) return null
   return (
     <section>
-      <h2 className="mb-4 text-xl font-semibold">Подготовленные выборки</h2>
-      <ul className="divide-y divide-seam/60 border-y border-seam/60">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
+        <h2 className="text-lg font-semibold">Подготовленные выборки</h2>
+        {preparations.data.some(({ status }) => status === 'ready') && (
+          <Link to={`/projects/${projectId}/models?new`} className={buttonClass()}>
+            Собрать сеть <ArrowRight size={18} aria-hidden />
+          </Link>
+        )}
+      </div>
+      <ul className="divide-y divide-seam/50 rounded-xl border border-seam/60 bg-plate/60">
         {preparations.data.map((preparation) => (
-          <li key={preparation.id} className="px-2 py-5">
+          <li key={preparation.id} className="px-4 py-4">
             <Item preparation={preparation} />
           </li>
         ))}
