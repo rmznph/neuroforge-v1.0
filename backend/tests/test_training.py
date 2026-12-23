@@ -155,6 +155,12 @@ def test_training_from_start_to_end(client, headers, model, launch, engine):
     assert [item["epoch"] for item in epochs] == list(range(1, 31))
     assert epochs[-1]["validation_accuracy"] > 0.9
     assert stored_weights(client, headers, net, run["id"]).weights
+    last = {name: run["metrics"]["validation"][name] for name in ("accuracy", "loss")}
+    assert last["accuracy"] == max(item["validation_accuracy"] for item in epochs[-3:])
+    assert last["loss"] == pytest.approx(min(i["validation_loss"] for i in epochs), rel=1e-3)
+    report = client.get(f"{RUNS}/{run['id']}/report", headers=headers).json()
+    assert {name: split["rows"] for name, split in report["splits"].items()} == run["data"]["rows"]
+    assert report["classes"] == ["no", "yes"]
     assert launch(net).json()["number"] == 2
 
 
@@ -342,6 +348,83 @@ def test_waiting_runs_are_queued_again_after_a_restart(model, launch, queue, nam
     assert queue == ([run_id] if name == "training" else [])
 
 
+def test_old_results_are_evaluated_after_a_restart(client, headers, model, launch, monkeypatch):
+    run_id = launch(model()).json()["id"]
+    before = read(client, headers, run_id)["metrics"]
+    with Session(get_engine()) as session:
+        session.get(TrainingRun, uuid.UUID(run_id)).metrics = None
+        session.commit()
+    assert client.get(f"{RUNS}/{run_id}/report", headers=headers).status_code == 404
+    queues = SimpleNamespace(consume_from={"training": None})
+    training.queue_waiting_runs(
+        SimpleNamespace(app=SimpleNamespace(amqp=SimpleNamespace(queues=queues)))
+    )
+    assert read(client, headers, run_id)["metrics"] == before
+
+
+def test_failed_evaluation_keeps_the_training(client, headers, model, launch, monkeypatch):
+    def fail(*_):
+        raise MemoryError
+
+    monkeypatch.setattr(training, "evaluate", fail)
+    run = read(client, headers, launch(model()).json()["id"])
+    assert (run["status"], run["metrics"]) == ("completed", None)
+
+
+def test_name_and_note(client, headers, model, launch):
+    url = f"{RUNS}/{launch(model()).json()['id']}"
+    assert client.patch(url, headers=headers, json={"note": " Проба "}).json()["note"] == "Проба"
+    run = client.patch(url, headers=headers, json={"name": "Первый"}).json()
+    assert (run["name"], run["note"], run["model_name"]) == ("Первый", "Проба", "Net")
+    assert client.patch(url, headers=headers, json={"name": "я" * 101}).status_code == 422
+
+
+def test_restart_repeats_data_and_result(client, headers, model, launch, act):
+    net = model()
+    first = read(client, headers, launch(net).json()["id"])
+    # The model has moved on to other data, but the experiment is repeated as it was.
+    url = f"/api/v1/models/{net['id']}/data"
+    client.put(url, headers=headers, json={"task": "regression"})
+    response = act(first["id"], "restart")
+    assert response.status_code == 201
+    second = read(client, headers, response.json()["id"])
+    assert second["number"] == 2
+    for key in ("metrics", "config", "data", "task", "preparation_id"):
+        assert second[key] == first[key]
+    client.delete(f"/api/v1/datasets/{net['dataset_id']}", headers=headers)
+    assert "удалены" in act(first["id"], "restart").json()["detail"]
+
+
+def test_comparison(client, headers, model, launch, register, monkeypatch):
+    net = model()
+    monkeypatch.setattr("app.api.training.HISTORY_POINTS", 4)
+    ids = [launch(net, config={**FAST, "epochs": n}).json()["id"] for n in (3, 10)]
+    url = "/api/v1/experiments/compare"
+    items = client.get(url, headers=headers, params={"run_id": ids}).json()
+    assert [item["run"]["id"] for item in items] == ids
+    assert [[p["epoch"] for p in i["history"]] for i in items] == [[1, 2, 3], [1, 4, 7, 10]]
+    assert items[0]["architecture"]["nodes"]
+
+    assert client.get(url, headers=headers, params={"run_id": ids[:1]}).status_code == 422
+    stranger = register("stranger@example.com")
+    assert client.get(url, headers=stranger, params={"run_id": ids}).status_code == 404
+    other = launch(model("price", "regression")).json()["id"]
+    response = client.get(url, headers=headers, params={"run_id": [ids[0], other]})
+    assert response.status_code == 409
+
+
+def test_runs_of_a_project(client, headers, model, launch, register):
+    net = model()
+    ids = [launch(net).json()["id"] for _ in range(2)]
+    launch(model())
+    params = {"project_id": net["project_id"]}
+    runs = client.get(RUNS, headers=headers, params=params).json()
+    assert [run["id"] for run in runs] == ids[::-1]
+    stranger = register("stranger@example.com")
+    assert client.get(RUNS, headers=stranger, params=params).json() == []
+    assert client.get(RUNS, headers=headers).status_code == 422
+
+
 def test_strangers_have_no_access(client, headers, model, launch, register):
     net = model()
     run_id = launch(net).json()["id"]
@@ -354,11 +437,15 @@ def test_strangers_have_no_access(client, headers, model, launch, register):
         ("GET", ""),
         ("DELETE", ""),
         ("GET", "/metrics"),
+        ("GET", "/report"),
+        ("POST", "/restart"),
         ("POST", "/pause"),
         ("POST", "/resume"),
         ("POST", "/stop"),
     ]:
         assert client.request(method, f"{RUNS}/{run_id}{path}", headers=stranger).status_code == 404
+    patch = client.patch(f"{RUNS}/{run_id}", headers=stranger, json={"name": "x"})
+    assert patch.status_code == 404
     with watch(client, stranger, run_id) as socket:
         assert closing_code(socket) == 4404
 

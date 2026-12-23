@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { architectureSchema } from './model'
 
 const optimizerSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('sgd'), learning_rate: z.number(), weight_decay: z.number() }),
@@ -27,11 +28,18 @@ export const trainingConfigSchema = z.object({
   early_stopping: z.number().nullable(),
 })
 
+const splitSchema = z.enum(['train', 'validation', 'test'])
+
 export const trainingRunSchema = z.object({
   id: z.string(),
+  project_id: z.string(),
   model_id: z.string(),
   number: z.number(),
   version_number: z.number(),
+  model_name: z.string(),
+  name: z.string(),
+  note: z.string(),
+  preparation_id: z.string().nullable(),
   data: z.object({
     dataset: z.string(),
     target: z.string(),
@@ -58,6 +66,9 @@ export const trainingRunSchema = z.object({
       }),
     })
     .nullable(),
+  metrics: z
+    .partialRecord(splitSchema, z.record(z.string(), z.number().nullable()))
+    .nullable(),
   can_resume: z.boolean(),
   created_at: z.string(),
   started_at: z.string().nullable(),
@@ -81,6 +92,54 @@ export const trainingUpdateSchema = z.object({
   epochs: z.array(epochSchema),
 })
 
+const curveSchema = z.array(z.tuple([z.number(), z.number()])).nullish()
+
+const classificationSchema = z.object({
+  rows: z.number(),
+  matrix: z.array(z.array(z.number())).nullable(),
+  classes: z.array(
+    z.object({
+      precision: z.number(),
+      recall: z.number(),
+      f1: z.number(),
+      rows: z.number(),
+      roc: curveSchema,
+      pr: curveSchema,
+    }),
+  ),
+})
+
+const regressionSchema = z.object({
+  rows: z.number(),
+  points: z.array(z.tuple([z.number(), z.number()])),
+  errors: z.object({ counts: z.array(z.number()), edges: z.array(z.number()) }),
+})
+
+export const reportSchema = z.object({
+  classes: z.array(z.string()).nullable(),
+  splits: z.partialRecord(splitSchema, z.union([classificationSchema, regressionSchema])),
+})
+
+export const comparisonSchema = z.array(
+  z.object({
+    run: trainingRunSchema,
+    architecture: architectureSchema,
+    history: z.array(
+      epochSchema.pick({
+        epoch: true,
+        train_loss: true,
+        validation_loss: true,
+        train_accuracy: true,
+        validation_accuracy: true,
+      }),
+    ),
+  }),
+)
+
+export type Split = z.infer<typeof splitSchema>
+export type ClassificationReport = z.infer<typeof classificationSchema>
+export type RegressionReport = z.infer<typeof regressionSchema>
+export type ComparedRun = z.infer<typeof comparisonSchema>[number]
 export type TrainingConfig = z.infer<typeof trainingConfigSchema>
 export type Optimizer = TrainingConfig['optimizer']
 export type TrainingRun = z.infer<typeof trainingRunSchema>

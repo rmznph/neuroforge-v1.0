@@ -1,9 +1,27 @@
 import { z } from 'zod'
-import { trainingRunSchema, type RunSettings } from '../types/training'
+import { comparisonSchema, reportSchema, trainingRunSchema, type RunSettings } from '../types/training'
 import { request, requestVoid } from './api'
 
 export const listRuns = (modelId: string) =>
   request(z.array(trainingRunSchema), `/training-runs?model_id=${encodeURIComponent(modelId)}`)
+
+export const listProjectRuns = (projectId: string) =>
+  request(z.array(trainingRunSchema), `/training-runs?project_id=${encodeURIComponent(projectId)}`)
+
+export const compareRuns = (ids: string[]) =>
+  request(
+    comparisonSchema,
+    `/experiments/compare?${new URLSearchParams(ids.map((id) => ['run_id', id]))}`,
+  )
+
+export const getReport = (id: string) => request(reportSchema, `/training-runs/${id}/report`)
+
+export const updateRun = (id: string, changes: { name: string; note: string }) =>
+  request(trainingRunSchema, `/training-runs/${id}`, { method: 'PATCH', body: changes })
+
+/** Repeat with the same network, data and settings. */
+export const restartRun = (id: string) =>
+  request(trainingRunSchema, `/training-runs/${id}/restart`, { method: 'POST' })
 
 export const createRun = (modelId: string, settings: RunSettings) =>
   request(trainingRunSchema, '/training-runs', {

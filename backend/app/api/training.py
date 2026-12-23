@@ -2,21 +2,33 @@ import asyncio
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    HTTPException,
+    Query,
+    Response,
+    WebSocket,
+    WebSocketDisconnect,
+    status,
+)
 from fastapi.concurrency import run_in_threadpool
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from app.api.deps import CurrentUser, SessionDep
 from app.api.models import get_model
+from app.core import storage
 from app.core.security import InvalidTokenError, decode_token
 from app.db.session import get_engine
-from app.models import Model, TrainingRun
+from app.models import TrainingRun
 from app.repositories import models
 from app.repositories import training as repository
 from app.schemas.training import (
+    ComparedRun,
     TrainingRunCreate,
     TrainingRunResponse,
+    TrainingRunUpdate,
     TrainingSubscription,
     TrainingUpdate,
 )
@@ -28,6 +40,7 @@ from neural_spec import EpochResult
 router = APIRouter(tags=["training"])
 
 EPOCHS_PER_MESSAGE = 1000
+HISTORY_POINTS = 500
 UPDATE_SECONDS = 0.5
 # Codes from 4000 on are free for applications. They repeat the HTTP ones.
 WS_UNAUTHORIZED = 4401
@@ -50,8 +63,21 @@ def _refused(error: service.TrainingRefusedError) -> HTTPException:
 
 
 @router.get("/training-runs", response_model=list[TrainingRunResponse])
-def list_runs(model_id: uuid.UUID, user: CurrentUser, session: SessionDep) -> list[TrainingRun]:
-    runs = repository.list_for_model(session, user.id, model_id)
+def list_runs(
+    user: CurrentUser,
+    session: SessionDep,
+    model_id: uuid.UUID | None = None,
+    project_id: uuid.UUID | None = None,
+) -> list[TrainingRun]:
+    """Runs of a model or of a whole project, the latest first."""
+    if model_id:
+        runs = repository.list_for_model(session, user.id, model_id)
+    elif project_id:
+        runs = repository.list_for_project(session, user.id, project_id)
+    else:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "Either model_id or project_id is required"
+        )
     for run in runs:
         service.fail_if_lost(session, run)
     return runs
@@ -77,6 +103,22 @@ def create_run(body: TrainingRunCreate, user: CurrentUser, session: SessionDep) 
 @router.get("/training-runs/{run_id}", response_model=TrainingRunResponse)
 def read_run(run: RunDep) -> TrainingRun:
     return run
+
+
+@router.patch("/training-runs/{run_id}", response_model=TrainingRunResponse)
+def update_run(body: TrainingRunUpdate, run: RunDep, session: SessionDep) -> TrainingRun:
+    for field, value in body.model_dump(exclude_unset=True).items():
+        setattr(run, field, value)
+    session.commit()
+    return run
+
+
+@router.get("/training-runs/{run_id}/report")
+def read_report(run: RunDep) -> Response:
+    """Curves, error tables and samples behind the metrics, one part per split."""
+    if run.metrics is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "The run is not evaluated")
+    return Response(storage.load(service.report_key(run)), media_type="application/json")
 
 
 @router.get("/training-runs/{run_id}/metrics", response_model=list[EpochResult])
@@ -118,10 +160,44 @@ def resume_run(run: RunDep, session: SessionDep) -> TrainingRun:
     return run
 
 
+@router.post(
+    "/training-runs/{run_id}/restart",
+    response_model=TrainingRunResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def restart_run(run: RunDep, session: SessionDep) -> TrainingRun:
+    """Create a new run with the same network, data and settings."""
+    try:
+        repeated = service.repeat(session, run)
+    except service.TrainingRefusedError as error:
+        raise _refused(error) from None
+    start(repeated, session)
+    return repeated
+
+
+@router.get("/experiments/compare", response_model=list[ComparedRun])
+def compare_runs(
+    run_id: Annotated[list[uuid.UUID], Query(min_length=2, max_length=4)],
+    user: CurrentUser,
+    session: SessionDep,
+) -> list[ComparedRun]:
+    runs = [get_run(item, user, session) for item in dict.fromkeys(run_id)]
+    if len({run.task for run in runs}) > 1:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Классификацию и регрессию сравнить нельзя.")
+    return [
+        ComparedRun(
+            run=TrainingRunResponse.model_validate(run),
+            architecture=run.version.architecture,
+            history=repository.list_history(session, run, HISTORY_POINTS),
+        )
+        for run in runs
+    ]
+
+
 @router.delete("/training-runs/{run_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_run(run: RunDep, session: SessionDep) -> None:
     """A worker notices the deletion at the end of the epoch and stops."""
-    prefix = service.run_prefix(session.get_one(Model, run.model_id), run.id)
+    prefix = service.run_prefix(run.model, run.id)
     session.delete(run)
     session.commit()
     delete_files(prefix)

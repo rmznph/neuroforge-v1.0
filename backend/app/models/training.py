@@ -7,7 +7,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, IdMixin, TimestampMixin
-from app.models.network import ModelVersion
+from app.models.network import Model, ModelVersion
 
 
 class TrainingRun(IdMixin, TimestampMixin, Base):
@@ -34,6 +34,10 @@ class TrainingRun(IdMixin, TimestampMixin, Base):
     device: Mapped[str] = mapped_column(String(10))
     config: Mapped[dict[str, Any]] = mapped_column(JSONB)
 
+    # Given by the user, both may be empty.
+    name: Mapped[str] = mapped_column(String(100), server_default="")
+    note: Mapped[str] = mapped_column(Text, server_default="")
+
     status: Mapped[str] = mapped_column(String(20), default="queued")
     # What the user asked a running worker to do between epochs: pause or stop.
     command: Mapped[str | None] = mapped_column(String(10))
@@ -42,16 +46,27 @@ class TrainingRun(IdMixin, TimestampMixin, Base):
     seconds: Mapped[float] = mapped_column(default=0)
     # Versions of the libraries and the device that was really used.
     environment: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    # Quality of the saved weights by split. Curves and tables are in the report file.
+    metrics: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     # The epoch of the saved checkpoint, None if there is none.
     checkpoint_epoch: Mapped[int | None]
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     version: Mapped[ModelVersion] = relationship(lazy="joined")
+    model: Mapped[Model] = relationship(lazy="joined")
 
     @property
     def version_number(self) -> int:
         return self.version.number
+
+    @property
+    def project_id(self) -> uuid.UUID:
+        return self.model.project_id
+
+    @property
+    def model_name(self) -> str:
+        return self.model.name
 
     @property
     def can_resume(self) -> bool:

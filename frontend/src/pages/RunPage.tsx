@@ -1,25 +1,25 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
+import { LineChart, type Series } from '../components/charts/LineChart'
 import { Button } from '../components/ui/Button'
 import { ErrorMessage } from '../components/ui/ErrorMessage'
+import { diagnose } from '../features/analytics/diagnose'
+import { Quality } from '../features/analytics/Quality'
+import { RunNotes } from '../features/experiments/RunNotes'
 import { BLOCKS } from '../features/model-builder/blocks'
 import {
-  ENGINE_NAMES,
+  describeSettings,
   isActive,
-  LOSS_NAMES,
-  OPTIMIZER_NAMES,
+  runTitle,
   STATUS_NAMES,
 } from '../features/training/labels'
-import { LineChart, type Series } from '../features/training/LineChart'
 import { describeRunError } from '../features/training/RunForm'
 import { useTrainingRun } from '../features/training/useTrainingRun'
 import { getVersion } from '../services/models'
-import { controlRun, createRun, deleteRun } from '../services/training'
+import { controlRun, deleteRun, restartRun } from '../services/training'
 import type { Epoch, TrainingRun } from '../types/training'
 import {
   formatBytes,
-  formatCount,
   formatDuration,
   formatNumber,
   formatPercent,
@@ -41,7 +41,7 @@ function statusText({ status, command }: TrainingRun): string {
   return STATUS_NAMES[status]
 }
 
-function Facts({ items }: { items: [string, ReactNode][] }) {
+function Facts({ items }: { items: [string, string][] }) {
   return (
     <dl className="grid gap-x-10 gap-y-1.5 text-sm sm:grid-cols-2">
       {items.map(([name, value]) => (
@@ -180,8 +180,7 @@ function Run({ runId }: { runId: string }) {
     onSuccess: setRun,
   })
   const repeat = useMutation({
-    mutationFn: ({ model_id, version_number, engine, device, config }: TrainingRun) =>
-      createRun(model_id, { version_number, engine, device, config }),
+    mutationFn: () => restartRun(runId),
     onSuccess: (run) => navigate(`/training/${run.id}`),
   })
   const remove = useMutation({
@@ -215,9 +214,7 @@ function Run({ runId }: { runId: string }) {
   const epochSeconds = recent.reduce((sum, { seconds }) => sum + seconds, 0) / (recent.length || 1)
   const batches = Math.ceil(run.data.rows.train / config.batch_size)
   const stoppedEarly = status === 'completed' && run.epochs_done < config.epochs
-  const loss =
-    config.loss ??
-    (run.task === 'regression' ? 'mse' : null)
+  const advice = diagnose(run, epochs)
 
   return (
     <div className="space-y-10">
@@ -228,7 +225,10 @@ function Run({ runId }: { runId: string }) {
         >
           Ко всем запускам
         </Link>
-        <h1 className="mt-3 text-3xl font-bold">Запуск {run.number}</h1>
+        <h1 className="mt-3 text-3xl font-bold wrap-anywhere">{runTitle(run)}</h1>
+        <p className="mt-2 text-ash">
+          Модель «{run.model_name}», версия {run.version_number}
+        </p>
 
         <div className="mt-6 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
           <p
@@ -290,7 +290,7 @@ function Run({ runId }: { runId: string }) {
             </Button>
           )}
           {!isActive(run) && status !== 'paused' && (
-            <Button variant="secondary" onClick={() => repeat.mutate(run)} disabled={isBusy}>
+            <Button variant="secondary" onClick={() => repeat.mutate()} disabled={isBusy}>
               Запустить заново
             </Button>
           )}
@@ -298,7 +298,7 @@ function Run({ runId }: { runId: string }) {
             variant="danger"
             disabled={isBusy}
             onClick={() => {
-              if (window.confirm(`Удалить запуск ${run.number} со всеми результатами?`)) {
+              if (window.confirm(`Удалить «${runTitle(run)}» со всеми результатами?`)) {
                 remove.mutate()
               }
             }}
@@ -316,47 +316,35 @@ function Run({ runId }: { runId: string }) {
       {last && (
         <>
           <Charts epochs={epochs} task={run.task} />
+          {advice.length > 0 && (
+            <section>
+              <h2 className="mb-4 text-xl font-semibold">Что можно улучшить</h2>
+              <ul className="max-w-3xl space-y-4">
+                {advice.map(({ title, text }) => (
+                  <li key={title}>
+                    <h3 className="font-medium text-straw">{title}</h3>
+                    <p className="mt-1">{text}</p>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {run.metrics && !isActive(run) && <Quality run={run} />}
           <EpochTable epochs={epochs} task={run.task} />
           <Gradients run={run} last={last} />
         </>
       )}
 
+      <RunNotes run={run} onSaved={setRun} />
+
       <section>
         <h2 className="mb-4 text-xl font-semibold">Подробности</h2>
         <Facts
           items={[
-            ['Данные', `${run.data.dataset}, столбец «${run.data.target}»`],
-            [
-              'Строк для обучения и валидации',
-              `${formatCount(run.data.rows.train)} и ${formatCount(run.data.rows.validation)}`,
-            ],
-            [
-              'Версия сети',
-              <Link key="version" to={`/models/${run.model_id}`} className="underline">
-                {run.version_number}
-              </Link>,
-            ],
-            ['Движок', ENGINE_NAMES[run.engine]],
-            [
-              'Устройство',
-              run.environment
-                ? run.environment.device.type === 'cuda'
-                  ? run.environment.device.name
-                  : 'процессор'
-                : '—',
-            ],
+            ...describeSettings(run),
             ...(last?.memory_bytes
               ? [['Память видеокарты', formatBytes(last.memory_bytes)] as [string, string]]
               : []),
-            ['Оптимизатор', OPTIMIZER_NAMES[config.optimizer.type]],
-            ['Скорость обучения', formatNumber(config.optimizer.learning_rate)],
-            ['Размер батча', formatCount(config.batch_size)],
-            ...(loss ? [['Функция потерь', LOSS_NAMES[loss]] as [string, string]] : []),
-            [
-              'Ранняя остановка',
-              config.early_stopping === null ? 'нет' : `через ${config.early_stopping} эпох`,
-            ],
-            ['Seed', String(config.seed)],
             ['Время обучения', last ? formatDuration(run.seconds) : '—'],
             ['Батчей в секунду', last ? formatNumber(Math.round(batches / epochSeconds)) : '—'],
           ]}

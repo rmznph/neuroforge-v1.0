@@ -34,32 +34,61 @@ def lock_key(run_id: uuid.UUID) -> int:
     return run_id.int % 2**63
 
 
+def report_key(run: TrainingRun) -> str:
+    return f"{run_prefix(run.model, run.id)}report.json"
+
+
 def _check(
-    architecture: Architecture, model: Model, preparation: PreprocessingConfig, body: TrainingConfig
+    architecture: Architecture, preparation: PreprocessingConfig, config: TrainingConfig
 ) -> None:
-    issues = analyse(architecture, model.task, data_shape(preparation)).issues
+    task = preparation.config["task"]
+    issues = analyse(architecture, task, data_shape(preparation)).issues
     if any(issue.severity == "error" for issue in issues):
         raise TrainingRefusedError("В этой версии сети есть ошибки. Исправьте их в редакторе.")
     try:
-        resolve_loss(architecture, model.task, body.loss)
+        resolve_loss(architecture, task, config.loss)
     except ValueError:
         raise TrainingRefusedError("Эта функция потерь не подходит к сети.") from None
     splits = preparation.report["splits"]
-    if body.early_stopping and splits["validation"]["rows"] == 0:
+    if config.early_stopping and splits["validation"]["rows"] == 0:
         raise TrainingRefusedError("Для ранней остановки нужна валидационная выборка.")
     has_batch_norm = any(node.type == "batch_norm" for node in architecture.nodes)
-    if has_batch_norm and min(body.batch_size, splits["train"]["rows"]) < 2:
+    if has_batch_norm and min(config.batch_size, splits["train"]["rows"]) < 2:
         raise TrainingRefusedError("Для BatchNorm размер батча должен быть не меньше двух.")
 
 
 def create(
     session: Session, model: Model, version: ModelVersion, body: TrainingRunCreate
 ) -> TrainingRun:
-    """Add a run to the database. The caller queues it."""
+    """Add a run on the current data of the model. The caller queues it."""
     if model.preparation_id is None:
         raise TrainingRefusedError("Выберите для модели подготовленные данные.")
-    preparation = session.get_one(PreprocessingConfig, model.preparation_id)
-    _check(Architecture.model_validate(version.architecture), model, preparation, body.config)
+    return _create(
+        session, model, version, model.preparation_id, body.engine, body.device, body.config
+    )
+
+
+def repeat(session: Session, run: TrainingRun) -> TrainingRun:
+    """Add a run with the same network, data and settings. The caller queues it."""
+    if run.preparation_id is None:
+        raise TrainingRefusedError("Данные этого запуска удалены, повторить его нельзя.")
+    config = TrainingConfig.model_validate(run.config)
+    return _create(
+        session, run.model, run.version, run.preparation_id, run.engine, run.device, config
+    )
+
+
+def _create(
+    session: Session,
+    model: Model,
+    version: ModelVersion,
+    preparation_id: uuid.UUID,
+    engine: str,
+    device: str,
+    config: TrainingConfig,
+) -> TrainingRun:
+    preparation = session.get_one(PreprocessingConfig, preparation_id)
+    _check(Architecture.model_validate(version.architecture), preparation, config)
 
     dataset_name = session.scalar(
         select(Dataset.name)
@@ -73,7 +102,7 @@ def create(
     )
     splits = preparation.report["splits"]
     run = TrainingRun(
-        model_id=model.id,
+        model=model,
         number=(last or 0) + 1,
         version=version,
         preparation_id=preparation.id,
@@ -82,10 +111,10 @@ def create(
             "target": preparation.config["target"],
             "rows": {name: split["rows"] for name, split in splits.items()},
         },
-        task=model.task,
-        engine=body.engine,
-        device="cpu" if body.engine == "numpy" else body.device,
-        config=body.config.model_dump(mode="json"),
+        task=preparation.config["task"],
+        engine=engine,
+        device="cpu" if engine == "numpy" else device,
+        config=config.model_dump(mode="json"),
     )
     session.add(run)
     session.commit()
@@ -121,6 +150,7 @@ def prepare_resume(session: Session, run: TrainingRun) -> None:
         session.rollback()
         raise TrainingRefusedError("Это обучение нельзя продолжить.")
     run.status, run.error, run.command, run.finished_at = "queued", None, None, None
+    run.metrics = None
     session.commit()
 
 

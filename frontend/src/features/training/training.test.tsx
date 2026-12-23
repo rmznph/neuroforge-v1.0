@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Epoch, TrainingRun } from '../../types/training'
 import { formatDuration } from '../../utils/format'
-import { niceTicks } from './LineChart'
+import { niceTicks } from '../../components/charts/axes'
 import { RunForm } from './RunForm'
 import { applyUpdate } from './useTrainingRun'
 

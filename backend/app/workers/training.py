@@ -5,12 +5,14 @@ and does not have them installed.
 """
 
 import io
+import json
 import logging
 import platform
 import time
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager, suppress
+from typing import Any
 
 import numpy as np
 from celery.signals import worker_ready
@@ -19,8 +21,9 @@ from sqlalchemy.orm import Session
 
 from app.core import storage
 from app.db.session import get_engine
-from app.models import EpochMetrics, Model, PreprocessingConfig, TrainingRun
-from app.services.training import lock_key, run_prefix
+from app.models import EpochMetrics, PreprocessingConfig, TrainingRun
+from app.services.metrics import SPLITS, evaluate
+from app.services.training import lock_key, report_key, run_prefix
 from app.workers.celery_app import celery_app
 from neural_spec import (
     Architecture,
@@ -73,23 +76,22 @@ def _claim(session: Session, run_id: uuid.UUID) -> TrainingRun | None:
     return run
 
 
-def _load_tables(session: Session, run: TrainingRun) -> tuple[Table, Table]:
+def _load_tables(session: Session, run: TrainingRun) -> dict[str, Table]:
+    """The train, validation and test rows. Some of them may have no rows."""
     preparation = run.preparation_id and session.get(PreprocessingConfig, run.preparation_id)
     if not preparation:
         raise DataDeletedError
     with np.load(io.BytesIO(storage.load(preparation.storage_key)), allow_pickle=False) as data:
-        return tuple(
-            Table(data[f"X_{name}"], data[f"y_{name}"]) for name in ("train", "validation")
-        )
+        return {name: Table(data[f"X_{name}"], data[f"y_{name}"]) for name in SPLITS}
 
 
-def _create_trainer(run: TrainingRun, train: Table, validation: Table) -> BaseTrainer:
+def _create_trainer(run: TrainingRun, tables: dict[str, Table]) -> BaseTrainer:
     settings = (
         Architecture.model_validate(run.version.architecture),
         run.task,
         TrainingConfig.model_validate(run.config),
-        train,
-        validation,
+        tables["train"],
+        tables["validation"],
     )
     environment = {"python": platform.python_version(), "numpy": np.__version__}
     if run.engine == "pytorch":
@@ -106,6 +108,27 @@ def _create_trainer(run: TrainingRun, train: Table, validation: Table) -> BaseTr
     return trainer
 
 
+def _evaluate(
+    session: Session, run: TrainingRun, weights: dict[str, np.ndarray], tables: dict[str, Table]
+) -> dict[str, Any] | None:
+    """Measure the quality and save the report. A failure must not spoil a finished training."""
+    from neural_core import Network
+
+    try:
+        # NumPy Core reads the weights of both engines, so they are measured in the same way.
+        network = Network(Architecture.model_validate(run.version.architecture), run.task)
+        network.load_weights(weights)
+        metrics, splits = evaluate(network.output, tables, run.task)
+        preparation = session.get_one(PreprocessingConfig, run.preparation_id)
+        report = {"classes": preparation.report["classes"], "splits": splits}
+        content = json.dumps(report, allow_nan=False).encode()
+        storage.save(report_key(run), io.BytesIO(content))
+        return metrics
+    except Exception:
+        logger.exception("Run %s was not evaluated", run.id)
+        return None
+
+
 class _Reporter:
     """Writes results to the database and the storage, and reads commands of the user."""
 
@@ -113,7 +136,7 @@ class _Reporter:
         self._session = session
         self._run = run
         self._trainer = trainer
-        self._prefix = run_prefix(session.get_one(Model, run.model_id), run.id)
+        self._prefix = run_prefix(run.model, run.id)
         self._results: list[EpochResult] = []
         self._reported_at = self._saved_at = time.monotonic()
 
@@ -143,7 +166,12 @@ class _Reporter:
             return None
         return self.report()
 
-    def report(self, status: str | None = None, error: str | None = None) -> str | None:
+    def report(
+        self,
+        status: str | None = None,
+        error: str | None = None,
+        metrics: dict[str, Any] | None = None,
+    ) -> str | None:
         """Write the remembered epochs and, if given, the new status of the run."""
         run = self._session.scalar(
             select(TrainingRun)
@@ -164,7 +192,7 @@ class _Reporter:
         self._results.clear()
         command = run.command
         if status:
-            run.status, run.error, run.command = status, error, None
+            run.status, run.error, run.command, run.metrics = status, error, None, metrics
             if status != "paused":
                 run.finished_at = func.now()
         self._session.commit()
@@ -208,8 +236,8 @@ def _describe(error: Exception) -> str:
 def _train(session: Session, run: TrainingRun) -> None:
     reporter = None
     try:
-        train, validation = _load_tables(session, run)
-        trainer = _create_trainer(run, train, validation)
+        tables = _load_tables(session, run)
+        trainer = _create_trainer(run, tables)
         reporter = _Reporter(session, run, trainer)
         reporter.load_checkpoint()
         status = "completed"
@@ -219,7 +247,8 @@ def _train(session: Session, run: TrainingRun) -> None:
                 status = {"pause": "paused", "stop": "stopped"}[command]
                 break
         reporter.save_checkpoint()
-        reporter.report(status)
+        metrics = _evaluate(session, run, trainer.trained_weights(), tables)
+        reporter.report(status, metrics=metrics)
     except RunDeletedError:
         logger.info("Run %s was deleted during training", run.id)
     except Exception as error:
@@ -243,6 +272,19 @@ def train_run(run_id: str) -> None:
             _train(session, run)
 
 
+@celery_app.task(acks_late=False)
+def evaluate_run(run_id: str) -> None:
+    """Evaluate a run that ended without it, for example one made by an older version."""
+    with Session(get_engine(), expire_on_commit=False) as session:
+        run = session.get(TrainingRun, uuid.UUID(run_id))
+        if run is None or run.metrics is not None:
+            return
+        content = storage.load(f"{run_prefix(run.model, run.id)}weights.npz")
+        with np.load(io.BytesIO(content), allow_pickle=False) as file:
+            run.metrics = _evaluate(session, run, dict(file), _load_tables(session, run))
+        session.commit()
+
+
 @worker_ready.connect
 def queue_waiting_runs(sender, **_) -> None:
     """Redis forgets its queue when it restarts. Extra messages do no harm."""
@@ -252,6 +294,14 @@ def queue_waiting_runs(sender, **_) -> None:
         query = select(TrainingRun.id).where(TrainingRun.status == "queued")
         for run_id in session.scalars(query.order_by(TrainingRun.updated_at)):
             train_run.delay(str(run_id))
+        query = select(TrainingRun.id).where(
+            TrainingRun.status.in_(["completed", "stopped"]),
+            TrainingRun.metrics.is_(None),
+            TrainingRun.checkpoint_epoch.is_not(None),
+            TrainingRun.preparation_id.is_not(None),
+        )
+        for run_id in session.scalars(query):
+            evaluate_run.delay(str(run_id))
 
 
 def start(run: TrainingRun, session: Session) -> None:

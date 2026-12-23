@@ -5,7 +5,9 @@ import { AppLayout } from '../components/AppLayout'
 import { Button } from '../components/ui/Button'
 import { ErrorMessage } from '../components/ui/ErrorMessage'
 import { AuthPage } from '../pages/AuthPage'
+import { ComparePage } from '../pages/ComparePage'
 import { DatasetPage } from '../pages/DatasetPage'
+import { ExperimentsPage } from '../pages/ExperimentsPage'
 import { ProfilePage } from '../pages/ProfilePage'
 import { ProjectPage } from '../pages/ProjectPage'
 import { ProjectsPage } from '../pages/ProjectsPage'
@@ -33,6 +35,8 @@ const createUserRouter = () =>
       children: [
         { index: true, element: <ProjectsPage /> },
         { path: 'projects/:projectId', element: <ProjectPage /> },
+        { path: 'projects/:projectId/experiments', element: <ExperimentsPage /> },
+        { path: 'projects/:projectId/compare', element: <ComparePage /> },
         { path: 'datasets/:datasetId', element: <DatasetPage /> },
         {
           path: 'models/:modelId',
