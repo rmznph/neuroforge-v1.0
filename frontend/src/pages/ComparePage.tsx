@@ -13,7 +13,7 @@ import {
   runTitle,
   SPLIT_NAMES,
 } from '../features/training/labels'
-import { describeRunError } from '../features/training/RunForm'
+import { describeRefusal } from '../services/api'
 import { compareRuns } from '../services/training'
 import type { ComparedRun, Split } from '../types/training'
 import { formatDuration, formatNumber, formatPercent } from '../utils/format'
@@ -234,7 +234,7 @@ export function ComparePage() {
       {comparison.isLoading && <p className="mt-6 text-ash">Загружаем запуски…</p>}
       {comparison.isError && (
         <div className="mt-6">
-          <ErrorMessage>{describeRunError(comparison.error)}</ErrorMessage>
+          <ErrorMessage>{describeRefusal(comparison.error)}</ErrorMessage>
         </div>
       )}
       {comparison.data && <Comparison key={ids.join()} items={comparison.data} />}

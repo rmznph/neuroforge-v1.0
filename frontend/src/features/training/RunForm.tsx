@@ -5,7 +5,7 @@ import { Button } from '../../components/ui/Button'
 import { ErrorMessage } from '../../components/ui/ErrorMessage'
 import { NumberField, type Setting } from '../../components/ui/NumberField'
 import { Select } from '../../components/ui/Select'
-import { ApiError, describeError } from '../../services/api'
+import { describeRefusal } from '../../services/api'
 import { createRun } from '../../services/training'
 import type { Optimizer, RunSettings, TrainingRun } from '../../types/training'
 import { ENGINE_NAMES, LOSS_NAMES, OPTIMIZER_NAMES } from './labels'
@@ -103,12 +103,6 @@ function Labelled({ label, hint, children }: { label: string; hint?: string; chi
       {hint && <p className="mt-1.5 text-sm text-ash">{hint}</p>}
     </div>
   )
-}
-
-export function describeRunError(error: unknown): string {
-  // The server explains why it refuses to start or to change a run.
-  if (error instanceof ApiError && error.status === 409 && error.detail) return error.detail
-  return describeError(error)
 }
 
 type Props = {
@@ -283,7 +277,7 @@ export function RunForm({ modelId, task, versions, previous }: Props) {
         </div>
       </details>
 
-      {create.isError && <ErrorMessage>{describeRunError(create.error)}</ErrorMessage>}
+      {create.isError && <ErrorMessage>{describeRefusal(create.error)}</ErrorMessage>}
       <Button type="submit" disabled={create.isPending}>
         Начать обучение
       </Button>

@@ -18,8 +18,12 @@ import { METRICS, SPLIT_NAMES } from '../training/labels'
 
 const SPLITS = ['train', 'validation', 'test'] as const
 
-function MetricTable({ run }: { run: TrainingRun }) {
-  const metrics = run.metrics!
+type MetricTableProps = {
+  task: TrainingRun['task']
+  metrics: NonNullable<TrainingRun['metrics']>
+}
+
+export function MetricTable({ task, metrics }: MetricTableProps) {
   const splits = SPLITS.filter((split) => metrics[split])
   return (
     <div className="overflow-x-auto">
@@ -35,7 +39,7 @@ function MetricTable({ run }: { run: TrainingRun }) {
           </tr>
         </thead>
         <tbody className="divide-y divide-seam/40">
-          {METRICS[run.task].map(({ key, name, hint, format }) => (
+          {METRICS[task].map(({ key, name, hint, format }) => (
             <tr key={key}>
               <th scope="row" className="py-2 pr-4 text-left font-normal">
                 {name}
@@ -242,7 +246,7 @@ export function Quality({ run }: { run: TrainingRun }) {
         Самые честные числа — на тесте: эти строки сеть при обучении не видела.
         {run.config.early_stopping !== null && ' Проверены веса лучшей эпохи.'}
       </p>
-      <MetricTable run={run} />
+      <MetricTable task={run.task} metrics={metrics} />
 
       {report.isError && (
         <div className="mt-6">

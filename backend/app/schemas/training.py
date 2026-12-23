@@ -59,6 +59,18 @@ class TrainingRunResponse(BaseModel):
     finished_at: datetime | None
 
 
+class DashboardResponse(BaseModel):
+    projects: int
+    datasets: int
+    runs: int
+    saved_models: int
+    # Totals of all runs that still exist.
+    epochs: int
+    seconds: float
+    latest: list[TrainingRunResponse]
+    failed: list[TrainingRunResponse]
+
+
 class TrainingSubscription(BaseModel):
     """The first message of a WebSocket client: browsers cannot send headers there."""
 

@@ -90,6 +90,10 @@ export async function requestVoid(path: string, options?: Options): Promise<void
   await requestOk(path, options)
 }
 
+export async function requestBlob(path: string): Promise<Blob> {
+  return (await requestOk(path)).blob()
+}
+
 /** Text for the user. `messages` overrides the wording for expected statuses. */
 export function describeError(error: unknown, messages: Record<number, string> = {}): string {
   if (error instanceof ApiError) {
@@ -100,4 +104,10 @@ export function describeError(error: unknown, messages: Record<number, string> =
     if (error.status === 422) return 'Сервер не принял данные. Проверьте поля формы.'
   }
   return 'На сервере произошла ошибка. Попробуйте ещё раз.'
+}
+
+/** The same, but a refusal is explained by the server in words for the user. */
+export function describeRefusal(error: unknown, messages?: Record<number, string>): string {
+  if (error instanceof ApiError && error.status === 409 && error.detail) return error.detail
+  return describeError(error, messages)
 }

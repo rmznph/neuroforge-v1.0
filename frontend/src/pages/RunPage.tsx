@@ -1,20 +1,23 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { LineChart, type Series } from '../components/charts/LineChart'
 import { Button } from '../components/ui/Button'
 import { ErrorMessage } from '../components/ui/ErrorMessage'
+import { Facts } from '../components/ui/Facts'
 import { diagnose } from '../features/analytics/diagnose'
 import { Quality } from '../features/analytics/Quality'
 import { RunNotes } from '../features/experiments/RunNotes'
 import { BLOCKS } from '../features/model-builder/blocks'
+import { SaveModel } from '../features/registry/SaveModel'
 import {
   describeSettings,
   isActive,
   runTitle,
   STATUS_NAMES,
 } from '../features/training/labels'
-import { describeRunError } from '../features/training/RunForm'
 import { useTrainingRun } from '../features/training/useTrainingRun'
+import { describeRefusal } from '../services/api'
 import { getVersion } from '../services/models'
 import { controlRun, deleteRun, restartRun } from '../services/training'
 import type { Epoch, TrainingRun } from '../types/training'
@@ -39,19 +42,6 @@ function statusText({ status, command }: TrainingRun): string {
   if (status === 'running' && command === 'pause') return 'Ставим на паузу после этой эпохи…'
   if (status === 'running' && command === 'stop') return 'Останавливаем после этой эпохи…'
   return STATUS_NAMES[status]
-}
-
-function Facts({ items }: { items: [string, string][] }) {
-  return (
-    <dl className="grid gap-x-10 gap-y-1.5 text-sm sm:grid-cols-2">
-      {items.map(([name, value]) => (
-        <div key={name} className="flex justify-between gap-4 border-b border-seam/40 py-1">
-          <dt className="text-ash">{name}</dt>
-          <dd className="text-right tabular-nums">{value}</dd>
-        </div>
-      ))}
-    </dl>
-  )
 }
 
 function Charts({ epochs, task }: { epochs: Epoch[]; task: TrainingRun['task'] }) {
@@ -174,6 +164,7 @@ function Run({ runId }: { runId: string }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { live, problem, setRun } = useTrainingRun(runId)
+  const [isSaving, setIsSaving] = useState(false)
 
   const control = useMutation({
     mutationFn: (action: 'pause' | 'resume' | 'stop') => controlRun(runId, action),
@@ -215,6 +206,8 @@ function Run({ runId }: { runId: string }) {
   const batches = Math.ceil(run.data.rows.train / config.batch_size)
   const stoppedEarly = status === 'completed' && run.epochs_done < config.epochs
   const advice = diagnose(run, epochs)
+  const isFinished = status === 'completed' || status === 'stopped'
+  const canSave = isFinished && run.metrics !== null && run.preparation_id !== null
 
   return (
     <div className="space-y-10">
@@ -267,6 +260,9 @@ function Run({ runId }: { runId: string }) {
         )}
 
         <div className="mt-5 flex flex-wrap gap-3">
+          {canSave && !isSaving && (
+            <Button onClick={() => setIsSaving(true)}>Сохранить модель</Button>
+          )}
           {isActive(run) && (
             <Button
               onClick={() => control.mutate('pause')}
@@ -308,9 +304,10 @@ function Run({ runId }: { runId: string }) {
         </div>
         {error && (
           <div className="mt-4">
-            <ErrorMessage>{describeRunError(error)}</ErrorMessage>
+            <ErrorMessage>{describeRefusal(error)}</ErrorMessage>
           </div>
         )}
+        {canSave && isSaving && <SaveModel run={run} onCancel={() => setIsSaving(false)} />}
       </div>
 
       {last && (

@@ -12,6 +12,7 @@ import { ProfilePage } from '../pages/ProfilePage'
 import { ProjectPage } from '../pages/ProjectPage'
 import { ProjectsPage } from '../pages/ProjectsPage'
 import { RunPage } from '../pages/RunPage'
+import { SavedModelPage } from '../pages/SavedModelPage'
 import { TrainingPage } from '../pages/TrainingPage'
 import { ApiError, describeError, refreshSession } from '../services/api'
 import { useSession } from '../stores/session'
@@ -46,6 +47,7 @@ const createUserRouter = () =>
         },
         { path: 'models/:modelId/training', element: <TrainingPage /> },
         { path: 'training/:runId', element: <RunPage /> },
+        { path: 'saved/:savedId', element: <SavedModelPage /> },
         { path: 'profile', element: <ProfilePage /> },
       ],
     },

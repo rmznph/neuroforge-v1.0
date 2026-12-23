@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Button } from '../components/ui/Button'
 import { ErrorMessage } from '../components/ui/ErrorMessage'
+import { LatestRuns, Totals, useDashboard } from '../features/dashboard/Dashboard'
 import { ProjectForm } from '../features/projects/ProjectForm'
 import { describeError } from '../services/api'
 import { createProject, listProjects, type ProjectInput } from '../services/projects'
@@ -14,6 +15,7 @@ export function ProjectsPage() {
   const queryClient = useQueryClient()
   const [creating, setCreating] = useState(false)
   const projects = useQuery({ queryKey: ['projects'], queryFn: listProjects })
+  const board = useDashboard()
 
   const create = async (values: ProjectInput) => {
     const project = await createProject(values)
@@ -38,6 +40,7 @@ export function ProjectsPage() {
         </section>
       )}
 
+      {board && board.projects > 0 && <Totals board={board} />}
       {projects.isPending && <p className="text-ash">Загружаем проекты…</p>}
       {projects.isError && <ErrorMessage>{describeError(projects.error)}</ErrorMessage>}
       {projects.data?.length === 0 && !creating && (
@@ -68,6 +71,7 @@ export function ProjectsPage() {
           ))}
         </ul>
       )}
+      {board && <LatestRuns board={board} />}
     </>
   )
 }
