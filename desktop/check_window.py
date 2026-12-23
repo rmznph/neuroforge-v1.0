@@ -12,7 +12,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import Error, sync_playwright
 
 PROGRAM = Path(sys.argv[1]).resolve()
 PICTURES = Path(sys.argv[2]).resolve()
@@ -20,14 +20,23 @@ PORT = 9333
 
 
 def connect(playwright, process):
+    """The page of the window. It appears a little later than the window itself."""
     deadline = time.monotonic() + 90
     while True:
         assert process.poll() is None, "The program has ended"
+        found = "nothing"
         try:
-            return playwright.chromium.connect_over_cdp(f"http://127.0.0.1:{PORT}")
-        except Exception:
-            assert time.monotonic() < deadline, "The window did not open"
-            time.sleep(1)
+            browser = playwright.chromium.connect_over_cdp(f"http://127.0.0.1:{PORT}")
+            pages = [page for context in browser.contexts for page in context.pages]
+            for page in pages:
+                if page.url.startswith("http://127.0.0.1:"):
+                    return page
+            found = [page.url for page in pages]
+            browser.close()
+        except Error as error:
+            found = error.message.splitlines()[0]
+        assert time.monotonic() < deadline, f"The window did not open: {found}"
+        time.sleep(1)
 
 
 def walk(page):
@@ -73,8 +82,7 @@ def main():
         process = subprocess.Popen([str(PROGRAM)], env=env)
         try:
             with sync_playwright() as playwright:
-                browser = connect(playwright, process)
-                page = browser.contexts[0].pages[0]
+                page = connect(playwright, process)
                 try:
                     walk(page)
                 except BaseException:
