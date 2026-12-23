@@ -1,0 +1,103 @@
+# Builds the Windows application and checks it. After a merge into main the installer is
+# published in Releases, if desktop/VERSION has a number that was not released yet.
+name: Windows
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  tests:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install -e ./neural_spec -e ./neural_core -e "./backend[dev]"
+      - run: pytest
+        working-directory: backend
+        env:
+          TEST_LOCAL: "1"
+
+  installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci && npm run build
+        working-directory: frontend
+      - run: pip install ./neural_spec ./neural_core -e ./backend -r desktop/requirements.txt playwright
+      - run: pyinstaller desktop/neuroforge.spec --noconfirm --distpath build/dist --workpath build/work
+      - run: python desktop/check.py build/dist/NEUROFORGE/NEUROFORGE.exe
+        env:
+          PYTHONUTF8: "1"
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --version 6.4.3 -y --no-progress }
+          $version = (Get-Content desktop\VERSION).Trim()
+          & $iscc "/DVersion=$version" desktop\installer.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Install and use the program
+        shell: pwsh
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          Start-Process build\NEUROFORGE-Setup.exe -Wait -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /TASKS=desktopicon"
+          $folder = "$env:LOCALAPPDATA\Programs\NEUROFORGE"
+          if (-not (Test-Path "$([Environment]::GetFolderPath('Desktop'))\NEUROFORGE.lnk")) { throw "No shortcut" }
+          python desktop\check_window.py "$folder\NEUROFORGE.exe" build\pictures
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Start-Process "$folder\unins000.exe" -Wait -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES"
+          Start-Sleep 3
+          if (Test-Path "$folder\NEUROFORGE.exe") { throw "Not uninstalled" }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures
+          path: build/pictures
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installer
+          path: build/NEUROFORGE-Setup.exe
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push'
+    needs: [tests, installer]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: installer
+      - run: |
+          tag="v$(cat desktop/VERSION)"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            echo "$tag is already published"
+            exit 0
+          fi
+          gh release create "$tag" NEUROFORGE-Setup.exe \
+            --target "$GITHUB_SHA" --title "NEUROFORGE ${tag#v}" --notes-file desktop/RELEASE.md

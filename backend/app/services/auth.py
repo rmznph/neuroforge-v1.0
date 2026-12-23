@@ -28,7 +28,7 @@ class AuthSession:
     refresh_token: str
 
 
-def _open_session(session: Session, user: User) -> AuthSession:
+def open_session(session: Session, user: User) -> AuthSession:
     expires_at = datetime.now(UTC) + timedelta(days=get_settings().refresh_token_days)
     token = RefreshToken(id=uuid.uuid4(), user_id=user.id, expires_at=expires_at)
     session.add(token)
@@ -49,7 +49,7 @@ def register(session: Session, email: str, name: str, password: str) -> AuthSess
         session.rollback()
         raise EmailTakenError from error
     session.add(Workspace(owner_id=user.id, name=name))
-    return _open_session(session, user)
+    return open_session(session, user)
 
 
 def login(session: Session, email: str, password: str) -> AuthSession:
@@ -58,7 +58,7 @@ def login(session: Session, email: str, password: str) -> AuthSession:
     if user is None or not valid:
         raise InvalidCredentialsError
     users.delete_expired_refresh_tokens(session, user.id)
-    return _open_session(session, user)
+    return open_session(session, user)
 
 
 def refresh(session: Session, refresh_token: str) -> AuthSession:
@@ -71,7 +71,7 @@ def refresh(session: Session, refresh_token: str) -> AuthSession:
     user = session.get(User, user_id) if user_id else None
     if user is None:
         raise InvalidCredentialsError
-    return _open_session(session, user)
+    return open_session(session, user)
 
 
 def logout(session: Session, refresh_token: str) -> None:

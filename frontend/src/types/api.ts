@@ -9,6 +9,7 @@ export const userSchema = z.object({
 
 export const sessionSchema = z.object({
   access_token: z.string(),
+  is_local: z.boolean().default(false),
   user: userSchema,
 })
 

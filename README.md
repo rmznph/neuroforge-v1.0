@@ -36,9 +36,15 @@
 - Живая картина сети: веса и сигналы видны при обучении, его можно пересмотреть по эпохам.
 - Подсказки для новичков: следующий шаг в проекте, показ «что где», советы и словарь на каждой странице.
 
-## Запуск
+## Программа для Windows
 
-Нужен Docker с Compose.
+Самый простой способ: скачайте `NEUROFORGE-Setup.exe` со страницы [Releases](https://github.com/rmznph/neuroforge-v1.0/releases/latest) и установите. Docker, Python и интернет для работы не нужны, вход без пароля. Проекты лежат в папке `%LOCALAPPDATA%\NEUROFORGE`.
+
+Программа и версия для Docker собираются из одного кода, но проекты у них разные. В программе есть только движок NumPy Core. Как она устроена и как выпустить новую версию, описано в [desktop/README.md](desktop/README.md).
+
+## Запуск в Docker
+
+Нужен Docker с Compose. Этот способ подходит для сервера, для обучения на PyTorch и для Linux и macOS.
 
 ```bash
 cp .env.example .env
@@ -105,13 +111,14 @@ Frontend, в отдельном терминале:
 cd frontend && npm install && npm run dev
 ```
 
-Проверки. Тестам backend нужны запущенные PostgreSQL и хранилище, они создают в них отдельные базу `neuroforge_test` и корзину `neuroforge-test`:
+Проверки. С `TEST_LOCAL=1` тесты backend проверяют программу для Windows и обходятся без Docker. Без него им нужны запущенные PostgreSQL и хранилище, в них создаются отдельные базу `neuroforge_test` и корзину `neuroforge-test`:
 
 ```bash
 ruff check . && ruff format --check .
 (cd neural_spec && pytest)
 (cd neural_core && pytest)
 (cd backend && pytest)
+(cd backend && TEST_LOCAL=1 pytest)
 (cd frontend && npm test && npm run build)
 ```
 
@@ -141,6 +148,7 @@ neural_core/      собственный движок на NumPy
 pytorch_engine/   движок на PyTorch
 datasets/         примеры данных
 docs/             документация
+desktop/          программа для Windows и её установщик
 deployment/       Dockerfile и конфигурация Nginx
 scripts/          служебные скрипты
 ```

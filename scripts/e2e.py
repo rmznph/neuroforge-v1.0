@@ -84,14 +84,17 @@ def check_engine(engine, model):
     print(f"{engine}: trained, saved, predicted, exported to {', '.join(saved['formats'])}")
 
 
-def main():
+def register():
     user = {
         "email": f"{uuid.uuid4().hex}@example.com",
         "name": "E2E",
         "password": uuid.uuid4().hex,
     }
-    token = ask("POST", "/auth/register", user)["access_token"]
-    headers["Authorization"] = f"Bearer {token}"
+    return ask("POST", "/auth/register", user)["access_token"]
+
+
+def main(token=None, engines=("numpy", "pytorch")):
+    headers["Authorization"] = f"Bearer {token or register()}"
     project = ask("POST", "/projects", {"name": "Iris"})["id"]
 
     dataset = ask("POST", "/datasets", form={"project_id": project})["id"]
@@ -104,10 +107,12 @@ def main():
 
     body = {"project_id": project, "name": "Net", "preparation_id": prepared["id"]}
     model = ask("POST", "/models", body)
-    for engine in ("numpy", "pytorch"):
+    for engine in engines:
         check_engine(engine, model)
     board = ask("GET", "/dashboard")
-    assert (board["runs"], board["saved_models"], board["failed"]) == (2, 2, []), board
+    count = len(engines)
+    assert (board["runs"], board["saved_models"], board["failed"]) == (count, count, []), board
+    return model["id"]
 
 
 if __name__ == "__main__":

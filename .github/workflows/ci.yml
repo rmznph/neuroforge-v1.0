@@ -33,6 +33,9 @@ jobs:
       - run: cp .env.example .env && docker compose up -d --wait postgres storage
       - run: pytest
         working-directory: backend
+      # The same tests for the desktop application, which has SQLite and a folder instead.
+      - run: TEST_LOCAL=1 pytest
+        working-directory: backend
 
   frontend:
     runs-on: ubuntu-latest

@@ -19,6 +19,7 @@ const schema = z.object({
 
 export function ProfilePage() {
   const user = useSession((state) => state.user)
+  const isLocal = useSession((state) => state.isLocal)
   const [saved, setSaved] = useState(false)
   const leave = useMutation({ mutationFn: logout })
   useSetPlace({
@@ -51,7 +52,9 @@ export function ProfilePage() {
           error={errors.name?.message}
           {...register('name', { onChange: () => setSaved(false) })}
         />
-        <Field label="Почта" value={user?.email ?? ''} readOnly hint="Почту изменить нельзя" />
+        {!isLocal && (
+          <Field label="Почта" value={user?.email ?? ''} readOnly hint="Почту изменить нельзя" />
+        )}
         {errors.root && <ErrorMessage>{errors.root.message}</ErrorMessage>}
         <div className="flex items-center gap-4">
           <Button type="submit" disabled={isSubmitting}>
@@ -63,16 +66,18 @@ export function ProfilePage() {
         </div>
       </form>
       {/* On a wide screen the button is in the menu. */}
-      <div className="mt-12 lg:hidden">
-        <Button variant="secondary" onClick={() => leave.mutate()} disabled={leave.isPending}>
-          <LogOut size={18} aria-hidden /> Выйти
-        </Button>
-        {leave.isError && (
-          <div className="mt-3">
-            <ErrorMessage>{describeError(leave.error)}</ErrorMessage>
-          </div>
-        )}
-      </div>
+      {!isLocal && (
+        <div className="mt-12 lg:hidden">
+          <Button variant="secondary" onClick={() => leave.mutate()} disabled={leave.isPending}>
+            <LogOut size={18} aria-hidden /> Выйти
+          </Button>
+          {leave.isError && (
+            <div className="mt-3">
+              <ErrorMessage>{describeError(leave.error)}</ErrorMessage>
+            </div>
+          )}
+        </div>
+      )}
     </>
   )
 }

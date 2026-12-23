@@ -3,6 +3,7 @@ import io
 import json
 import subprocess
 import sys
+import uuid
 import zipfile
 from pathlib import Path
 
@@ -115,7 +116,7 @@ def test_versions(client, headers, model, launch, save):
 
     assert client.delete(url, headers=headers).status_code == 204
     assert client.get(url, headers=headers).status_code == 404
-    with pytest.raises(Exception, match="NoSuchKey"):
+    with pytest.raises(Exception, match="NoSuchKey|No such file"):
         prefix = f"projects/{network['project_id']}/registry/{second['id']}/"
         storage.load(f"{prefix}weights.npz")
 
@@ -439,7 +440,7 @@ def test_every_block_gives_the_same_answers_everywhere(task, units, tmp_path):
 def test_onnx_and_weights_of_a_saved_model(saved, download, engine):
     model = saved(engine)
     with Session(get_engine()) as session:
-        stored = session.get_one(SavedModel, model["id"])
+        stored = session.get_one(SavedModel, uuid.UUID(model["id"]))
         expected = predict(stored, pd.DataFrame(ROWS)).output
         scales = [(f["offset"], f["scale"]) for f in stored.transform["features"]]
     x = np.array([[r["x"], r["noise"]] for r in ROWS], dtype=np.float64)

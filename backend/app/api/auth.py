@@ -14,7 +14,7 @@ COOKIE_PATH = f"{API_PREFIX}/auth"
 RefreshCookie = Annotated[str | None, Cookie(alias=COOKIE_NAME)]
 
 
-def _respond(response: Response, result: auth.AuthSession) -> SessionResponse:
+def set_cookie(response: Response, result: auth.AuthSession) -> None:
     settings = get_settings()
     response.set_cookie(
         COOKIE_NAME,
@@ -25,8 +25,14 @@ def _respond(response: Response, result: auth.AuthSession) -> SessionResponse:
         httponly=True,
         samesite="strict",
     )
+
+
+def _respond(response: Response, result: auth.AuthSession) -> SessionResponse:
+    set_cookie(response, result)
     return SessionResponse(
-        access_token=result.access_token, user=UserResponse.model_validate(result.user)
+        access_token=result.access_token,
+        is_local=get_settings().data_dir is not None,
+        user=UserResponse.model_validate(result.user),
     )
 
 

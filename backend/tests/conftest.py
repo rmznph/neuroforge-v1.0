@@ -1,15 +1,20 @@
 """Tests use a real PostgreSQL and S3 storage, with a separate database and bucket.
 
+With TEST_LOCAL=1 they check the desktop application instead: SQLite and a temporary folder.
+
 Connection settings come from the environment or .env. Background tasks run in-process.
 """
 
 import os
+import tempfile
 from pathlib import Path
 
 os.environ.setdefault("JWT_SECRET", "test-secret-that-is-long-enough-for-hs256")
 os.environ["COOKIE_SECURE"] = "false"
 os.environ["POSTGRES_DB"] = "neuroforge_test"
 os.environ["S3_BUCKET"] = "neuroforge-test"
+if os.environ.get("TEST_LOCAL"):
+    os.environ["DATA_DIR"] = tempfile.mkdtemp(prefix="neuroforge-test-")
 
 import pytest
 from alembic import command
@@ -34,13 +39,14 @@ def alembic_config():
 
 @pytest.fixture(scope="session")
 def database(alembic_config):
-    admin = create_engine(
-        get_settings().database_url.set(database="postgres"), isolation_level="AUTOCOMMIT"
-    )
-    with admin.connect() as connection:
-        connection.execute(text("DROP DATABASE IF EXISTS neuroforge_test WITH (FORCE)"))
-        connection.execute(text("CREATE DATABASE neuroforge_test"))
-    admin.dispose()
+    if not get_settings().data_dir:
+        admin = create_engine(
+            get_settings().database_url.set(database="postgres"), isolation_level="AUTOCOMMIT"
+        )
+        with admin.connect() as connection:
+            connection.execute(text("DROP DATABASE IF EXISTS neuroforge_test WITH (FORCE)"))
+            connection.execute(text("CREATE DATABASE neuroforge_test"))
+        admin.dispose()
     command.upgrade(alembic_config, "head")
     yield
     get_engine().dispose()
@@ -48,9 +54,9 @@ def database(alembic_config):
 
 @pytest.fixture
 def client(database):
-    tables = ", ".join(table.name for table in Base.metadata.sorted_tables)
     with get_engine().begin() as connection:
-        connection.execute(text(f"TRUNCATE {tables} CASCADE"))
+        for table in reversed(Base.metadata.sorted_tables):
+            connection.execute(table.delete())
     with TestClient(app) as test_client:
         yield test_client
 
