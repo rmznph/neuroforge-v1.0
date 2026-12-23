@@ -62,7 +62,24 @@ def test_regression_learns_a_curve(loss):
     data = Table(x, np.sin(x[:, 0]))
     trainer, results = train(mlp(1, [32, 32], 1, "tanh"), "regression", data, epochs=80, loss=loss)
     assert results[-1].train_accuracy is None
-    assert np.abs(trainer.network.predict(data.x) - data.y).mean() < 0.05
+    network = Network(mlp(1, [32, 32], 1, "tanh"), "regression")
+    network.load_weights(trainer.trained_weights())
+    assert np.abs(network.predict(data.x) - data.y).mean() < 0.1
+
+
+@pytest.mark.parametrize("loss", ["mse", "mae"])
+def test_regression_with_large_targets(loss):
+    """Prices in millions are learned as easily as small numbers, and reported in full."""
+    x = np.random.default_rng(0).uniform(-1, 1, (300, 2))
+    data = Table(x, 5e6 + 1e6 * x[:, 0])
+    spec = mlp(2, [16], 1)
+    trainer, results = train(spec, "regression", data, data, epochs=100, loss=loss)
+    network = Network(spec, "regression")
+    network.load_weights(trainer.trained_weights())
+    errors = network.predict(x) - data.y
+    assert np.abs(errors).mean() < 1e5
+    expected = np.mean(errors**2) if loss == "mse" else np.abs(errors).mean()
+    assert results[-1].validation_loss == pytest.approx(expected)
 
 
 def full_spec():

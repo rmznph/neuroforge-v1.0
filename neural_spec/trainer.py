@@ -105,6 +105,10 @@ class BaseTrainer(ABC):
         classes = None if task == "regression" else max(chain[-1].units, 2)
         self._train = _check_table(train, chain[0].features, classes)
         self._validation = validation and _check_table(validation, chain[0].features, classes)
+        self._output_id = chain[-1].id
+        self._target_shift, self._target_scale = 0.0, 1.0
+        if task == "regression":
+            self._scale_targets()
         self._has_batch_norm = any(node.type == "batch_norm" for node in chain)
         if self._has_batch_norm and min(len(train.x), config.batch_size) < 2:
             raise ValueError("BatchNorm needs at least two rows in a batch")
@@ -114,6 +118,27 @@ class BaseTrainer(ABC):
         self._best_loss = np.inf
         self._best_epoch = 0
         self._best_weights: Weights = {}
+
+    def _scale_targets(self) -> None:
+        """Train on targets of ordinary size: prices in millions would need a huge bias first."""
+        y = self._train.y
+        self._target_shift, self._target_scale = float(y.mean()), float(y.std()) or 1.0
+
+        def scaled(table: Table) -> Table:
+            return Table(table.x, (table.y - self._target_shift) / self._target_scale)
+
+        self._train = scaled(self._train)
+        self._validation = self._validation and scaled(self._validation)
+
+    def trained_weights(self) -> Weights:
+        """The best weights so far, for a network that predicts targets in their own units."""
+        source = self._best_weights or self.network.weights
+        weights = {name: value.astype(np.float64) for name, value in source.items()}
+        # The last layer is linear, so it can undo the scaling of targets.
+        weights[f"{self._output_id}.weight"] *= self._target_scale
+        weights[f"{self._output_id}.bias"] *= self._target_scale
+        weights[f"{self._output_id}.bias"] += self._target_shift
+        return weights
 
     @abstractmethod
     def _train_batches(self, batches: Iterator[Array]) -> tuple[Totals, dict[str, float]]:
@@ -153,8 +178,8 @@ class BaseTrainer(ABC):
         self.epoch += 1
         train_loss, train_accuracy = self._averages(train, self._train)
         validation_loss, validation_accuracy = self._averages(validation, self._validation)
-        for loss in (train_loss, validation_loss):
-            if loss is not None and not np.isfinite(loss):
+        for value in (train_loss, validation_loss, *norms.values()):
+            if value is not None and not np.isfinite(value):
                 raise TrainingDivergedError(
                     f"The loss became infinite in epoch {self.epoch}. Try a lower learning rate."
                 )
@@ -179,7 +204,9 @@ class BaseTrainer(ABC):
             return None, None
         count = len(table.x)
         accuracy = totals.correct / count if self.task == "classification" else None
-        return totals.loss / count, accuracy
+        # Back to the units of the target, which are squared in the mean squared error.
+        unit = self._target_scale ** (2 if self.loss == "mse" else 1)
+        return totals.loss / count * unit, accuracy
 
     def _remember_best(self, validation_loss: float) -> None:
         if validation_loss < self._best_loss:

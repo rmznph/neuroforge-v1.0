@@ -1,0 +1,90 @@
+import { z } from 'zod'
+
+const optimizerSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('sgd'), learning_rate: z.number(), weight_decay: z.number() }),
+  z.object({
+    type: z.literal('momentum'),
+    learning_rate: z.number(),
+    weight_decay: z.number(),
+    momentum: z.number(),
+  }),
+  z.object({
+    type: z.literal('adam'),
+    learning_rate: z.number(),
+    weight_decay: z.number(),
+    beta1: z.number(),
+    beta2: z.number(),
+    epsilon: z.number(),
+  }),
+])
+
+export const trainingConfigSchema = z.object({
+  epochs: z.number(),
+  batch_size: z.number(),
+  optimizer: optimizerSchema,
+  loss: z.enum(['cross_entropy', 'bce_with_logits', 'mse', 'mae']).nullable(),
+  seed: z.number(),
+  early_stopping: z.number().nullable(),
+})
+
+export const trainingRunSchema = z.object({
+  id: z.string(),
+  model_id: z.string(),
+  number: z.number(),
+  version_number: z.number(),
+  data: z.object({
+    dataset: z.string(),
+    target: z.string(),
+    rows: z.object({ train: z.number(), validation: z.number(), test: z.number() }),
+  }),
+  task: z.enum(['classification', 'regression']),
+  engine: z.enum(['numpy', 'pytorch']),
+  device: z.enum(['auto', 'cpu', 'cuda']),
+  config: trainingConfigSchema,
+  status: z.enum(['queued', 'running', 'paused', 'completed', 'stopped', 'failed']),
+  command: z.enum(['pause', 'stop']).nullable(),
+  error: z.string().nullable(),
+  epochs_done: z.number(),
+  seconds: z.number(),
+  environment: z
+    .object({
+      python: z.string(),
+      numpy: z.string(),
+      device: z.object({
+        type: z.enum(['cpu', 'cuda']),
+        name: z.string(),
+        memory_bytes: z.number().nullish(),
+        torch_version: z.string().optional(),
+      }),
+    })
+    .nullable(),
+  can_resume: z.boolean(),
+  created_at: z.string(),
+  started_at: z.string().nullable(),
+  finished_at: z.string().nullable(),
+})
+
+export const epochSchema = z.object({
+  epoch: z.number(),
+  train_loss: z.number(),
+  train_accuracy: z.number().nullable(),
+  validation_loss: z.number().nullable(),
+  validation_accuracy: z.number().nullable(),
+  learning_rate: z.number(),
+  seconds: z.number(),
+  memory_bytes: z.number().nullable(),
+  gradient_norms: z.record(z.string(), z.number()),
+})
+
+export const trainingUpdateSchema = z.object({
+  run: trainingRunSchema,
+  epochs: z.array(epochSchema),
+})
+
+export type TrainingConfig = z.infer<typeof trainingConfigSchema>
+export type Optimizer = TrainingConfig['optimizer']
+export type TrainingRun = z.infer<typeof trainingRunSchema>
+export type Epoch = z.infer<typeof epochSchema>
+export type TrainingUpdate = z.infer<typeof trainingUpdateSchema>
+/** What defines a run, together with the model. */
+export type RunSettings = Pick<TrainingRun, 'version_number' | 'engine' | 'device' | 'config'>

@@ -1,9 +1,9 @@
 import { Button } from '../../components/ui/Button'
+import { NumberField } from '../../components/ui/NumberField'
 import type { Analysis } from '../../types/model'
 import { formatCount } from '../../utils/format'
 import { BLOCKS, readSetting, writeSetting, type Block } from './blocks'
 import type { BlockNode } from './graph'
-import { NumberSetting } from './NumberSetting'
 
 type Props = {
   node: BlockNode
@@ -45,7 +45,7 @@ export function Properties({ node, analysis, onChange, ...actions }: Props) {
         </p>
       ))}
       {settings.map((setting) => (
-        <NumberSetting
+        <NumberField
           key={setting.key}
           setting={setting}
           value={readSetting(block, setting.key)}

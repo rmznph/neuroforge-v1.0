@@ -30,3 +30,17 @@ export function formatPlural(count: number, one: string, few: string, many: stri
 }
 
 export const formatRows = (count: number) => formatPlural(count, 'строка', 'строки', 'строк')
+
+/** 0.9666 → '96,7%' */
+const percent = new Intl.NumberFormat('ru', { style: 'percent', maximumFractionDigits: 1 })
+export const formatPercent = (share: number) => percent.format(share)
+
+/** 3725 → '1 ч 2 мин' */
+export function formatDuration(seconds: number): string {
+  if (seconds < 1) return 'меньше секунды'
+  const whole = Math.round(seconds)
+  if (whole < 60) return `${whole} с`
+  const minutes = Math.floor(whole / 60)
+  if (minutes < 60) return whole % 60 ? `${minutes} мин ${whole % 60} с` : `${minutes} мин`
+  return `${formatCount(Math.floor(minutes / 60))} ч ${minutes % 60} мин`
+}

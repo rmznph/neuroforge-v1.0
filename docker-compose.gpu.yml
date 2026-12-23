@@ -1,0 +1,15 @@
+# Training on an NVIDIA graphics card. Use together with the main file:
+# docker compose -f docker-compose.yml -f docker-compose.gpu.yml up --build
+services:
+  trainer:
+    build:
+      args:
+        # The default build of PyTorch, with CUDA. It takes several gigabytes.
+        TORCH_INDEX: https://pypi.org/simple
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

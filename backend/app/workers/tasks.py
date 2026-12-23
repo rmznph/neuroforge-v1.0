@@ -66,9 +66,13 @@ def _on_lost_process(sender: Task, args: list[str], **_: object) -> None:
 
     Runs in the parent process, whose connections must not leak into new children.
     """
-    model = DatasetVersion if sender.name == analyse_dataset.name else PreprocessingConfig
-    _fail(model, args[0], "Обработка прервана: скорее всего, не хватило памяти. Уменьшите файл.")
-    get_engine().dispose()
+    model = {analyse_dataset.name: DatasetVersion, prepare_dataset.name: PreprocessingConfig}.get(
+        sender.name
+    )
+    if model is not None:
+        message = "Обработка прервана: скорее всего, не хватило памяти. Уменьшите файл."
+        _fail(model, args[0], message)
+        get_engine().dispose()
 
 
 def start(task: Task, job: Job, session: Session) -> None:

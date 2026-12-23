@@ -1,0 +1,140 @@
+"""Starting, pausing and stopping training runs.
+
+The API only changes statuses. Training itself happens in `app.workers.training`.
+"""
+
+import uuid
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.models import (
+    Dataset,
+    DatasetVersion,
+    Model,
+    ModelVersion,
+    PreprocessingConfig,
+    TrainingRun,
+)
+from app.schemas.training import TrainingRunCreate
+from app.services.models import data_shape, model_prefix
+from neural_spec import Architecture, TrainingConfig, analyse, resolve_loss
+
+
+class TrainingRefusedError(Exception):
+    """The message is shown to the user."""
+
+
+def run_prefix(model: Model, run_id: uuid.UUID) -> str:
+    return f"{model_prefix(model)}runs/{run_id}/"
+
+
+def lock_key(run_id: uuid.UUID) -> int:
+    """The number of the PostgreSQL advisory lock that a worker holds while it trains."""
+    return run_id.int % 2**63
+
+
+def _check(
+    architecture: Architecture, model: Model, preparation: PreprocessingConfig, body: TrainingConfig
+) -> None:
+    issues = analyse(architecture, model.task, data_shape(preparation)).issues
+    if any(issue.severity == "error" for issue in issues):
+        raise TrainingRefusedError("В этой версии сети есть ошибки. Исправьте их в редакторе.")
+    try:
+        resolve_loss(architecture, model.task, body.loss)
+    except ValueError:
+        raise TrainingRefusedError("Эта функция потерь не подходит к сети.") from None
+    splits = preparation.report["splits"]
+    if body.early_stopping and splits["validation"]["rows"] == 0:
+        raise TrainingRefusedError("Для ранней остановки нужна валидационная выборка.")
+    has_batch_norm = any(node.type == "batch_norm" for node in architecture.nodes)
+    if has_batch_norm and min(body.batch_size, splits["train"]["rows"]) < 2:
+        raise TrainingRefusedError("Для BatchNorm размер батча должен быть не меньше двух.")
+
+
+def create(
+    session: Session, model: Model, version: ModelVersion, body: TrainingRunCreate
+) -> TrainingRun:
+    """Add a run to the database. The caller queues it."""
+    if model.preparation_id is None:
+        raise TrainingRefusedError("Выберите для модели подготовленные данные.")
+    preparation = session.get_one(PreprocessingConfig, model.preparation_id)
+    _check(Architecture.model_validate(version.architecture), model, preparation, body.config)
+
+    dataset_name = session.scalar(
+        select(Dataset.name)
+        .join(DatasetVersion)
+        .where(DatasetVersion.id == preparation.dataset_version_id)
+    )
+    # Locking the model gives parallel runs different numbers.
+    session.refresh(model, with_for_update=True)
+    last = session.scalar(
+        select(func.max(TrainingRun.number)).where(TrainingRun.model_id == model.id)
+    )
+    splits = preparation.report["splits"]
+    run = TrainingRun(
+        model_id=model.id,
+        number=(last or 0) + 1,
+        version=version,
+        preparation_id=preparation.id,
+        data={
+            "dataset": dataset_name,
+            "target": preparation.config["target"],
+            "rows": {name: split["rows"] for name, split in splits.items()},
+        },
+        task=model.task,
+        engine=body.engine,
+        device="cpu" if body.engine == "numpy" else body.device,
+        config=body.config.model_dump(mode="json"),
+    )
+    session.add(run)
+    session.commit()
+    return run
+
+
+def _locked(session: Session, run: TrainingRun) -> TrainingRun:
+    session.refresh(run, with_for_update={"of": TrainingRun})
+    return run
+
+
+def ask(session: Session, run: TrainingRun, command: str) -> None:
+    """Pause or stop a run. A running one obeys at the end of the epoch."""
+    _locked(session, run)
+    if run.status == "running":
+        # A pause must not cancel a stop that was asked for earlier.
+        run.command = "stop" if run.command == "stop" else command
+    elif run.status == "queued" and command == "pause":
+        run.status = "paused"
+    elif run.status in {"queued", "paused"} and command == "stop":
+        run.status = "stopped"
+        run.finished_at = func.now()
+    else:
+        session.rollback()
+        raise TrainingRefusedError("Обучение уже не идёт.")
+    session.commit()
+
+
+def prepare_resume(session: Session, run: TrainingRun) -> None:
+    """Put a run back into the queue. The caller starts the task."""
+    _locked(session, run)
+    if not run.can_resume:
+        session.rollback()
+        raise TrainingRefusedError("Это обучение нельзя продолжить.")
+    run.status, run.error, run.command, run.finished_at = "queued", None, None, None
+    session.commit()
+
+
+def fail_if_lost(session: Session, run: TrainingRun) -> None:
+    """Notice that the worker of a run is gone, for example after a restart of the computer.
+
+    PostgreSQL frees the lock of a worker as soon as its process ends.
+    """
+    if run.status != "running":
+        return
+    if session.scalar(select(func.pg_try_advisory_xact_lock(lock_key(run.id)))):
+        # The worker sets the final status before it frees the lock.
+        _locked(session, run)
+        if run.status == "running":
+            run.status, run.command, run.finished_at = "failed", None, func.now()
+            run.error = "Обучение прервалось: процесс остановили или ему не хватило памяти."
+    session.commit()

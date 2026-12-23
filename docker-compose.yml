@@ -15,6 +15,7 @@ services:
     build:
       context: .
       dockerfile: deployment/docker/backend.Dockerfile
+      target: backend
     environment:
       POSTGRES_HOST: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env}
@@ -37,7 +38,7 @@ services:
       storage:
         condition: service_healthy
 
-  worker:
+  worker: &worker
     <<: *backend
     command: celery -A app.workers.celery_app worker --concurrency 2 --loglevel info
     mem_limit: 4g
@@ -47,6 +48,15 @@ services:
       # The backend applies the migrations.
       backend:
         condition: service_healthy
+
+  # Trains networks, one at a time.
+  trainer:
+    <<: *worker
+    build:
+      context: .
+      dockerfile: deployment/docker/backend.Dockerfile
+      target: trainer
+    command: celery -A app.workers.celery_app worker --queues training --concurrency 1 --loglevel info
 
   postgres:
     image: postgres:17-alpine

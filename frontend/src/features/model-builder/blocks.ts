@@ -1,3 +1,4 @@
+import type { Setting } from '../../components/ui/NumberField'
 import type { ArchitectureNode } from '../../types/model'
 
 type WithoutPlace<T> = T extends unknown ? Omit<T, 'id' | 'position'> : never
@@ -5,15 +6,6 @@ type WithoutPlace<T> = T extends unknown ? Omit<T, 'id' | 'position'> : never
 /** Type and settings of a block, without its place on the canvas. */
 export type Block = WithoutPlace<ArchitectureNode>
 export type BlockType = Block['type']
-
-export type Setting = {
-  key: string
-  label: string
-  hint?: string
-  min: number
-  max: number
-  integer?: boolean
-}
 
 type BlockInfo = {
   title: string
