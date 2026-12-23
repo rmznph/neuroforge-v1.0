@@ -18,7 +18,7 @@ const history = (train: Curve, validation: Curve, accuracy: Curve = (i) => i / 1
 const run = {
   status: 'completed',
   epochs_done: 40,
-  config: { epochs: 40 },
+  config: { epochs: 40, early_stopping: null },
   metrics: { train: { accuracy: 0.95, baseline_accuracy: 0.5 } },
 } as unknown as TrainingRun
 const titles = (...args: Parameters<typeof diagnose>) => diagnose(...args).map(({ title }) => title)
@@ -35,9 +35,14 @@ test('common problems are noticed', () => {
   const flat: Curve = (i) => 1 + 0.005 * (i % 2)
   expect(titles(run, history(flat, flat))).toEqual(['Ошибка на обучении почти не падает'])
 
-  const overfitted = diagnose(run, history(falling, (i) => 0.5 + Math.abs(i - 10) / 20))
+  const rising = history(falling, (i) => 0.5 + Math.abs(i - 10) / 20)
+  const overfitted = diagnose(run, rising)
   expect(overfitted.map(({ title }) => title)).toEqual(['Похоже на переобучение'])
   expect(overfitted[0]!.text).toMatch(/с эпохи 11 /)
+  expect(overfitted[0]!.text).toContain('Включите раннюю остановку')
+  // Nobody is told to turn on what is on.
+  const stopped = { ...run, config: { ...run.config, early_stopping: 10 } }
+  expect(diagnose(stopped, rising)[0]!.text).toContain('Ранняя остановка вернула веса')
 
   const settled: Curve = (i) => 0.6 + 0.4 * Math.exp(-i / 3)
   expect(titles(run, history(settled, settled, () => 0.6))).toEqual(['Точность почти не меняется'])
