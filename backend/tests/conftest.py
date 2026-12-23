@@ -1,4 +1,7 @@
-"""Tests run on a real PostgreSQL, in a separate database that is recreated each time."""
+"""Tests use a real PostgreSQL and S3 storage, with a separate database and bucket.
+
+Connection settings come from the environment or .env. Background tasks run in-process.
+"""
 
 import os
 from pathlib import Path
@@ -6,6 +9,7 @@ from pathlib import Path
 os.environ.setdefault("JWT_SECRET", "test-secret-that-is-long-enough-for-hs256")
 os.environ["COOKIE_SECURE"] = "false"
 os.environ["POSTGRES_DB"] = "neuroforge_test"
+os.environ["S3_BUCKET"] = "neuroforge-test"
 
 import pytest
 from alembic import command
@@ -17,7 +21,9 @@ from app.core.config import get_settings
 from app.db.base import Base
 from app.db.session import get_engine
 from app.main import app
+from app.workers.celery_app import celery_app
 
+celery_app.conf.task_always_eager = True
 ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
 
 

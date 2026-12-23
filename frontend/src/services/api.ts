@@ -5,25 +5,36 @@ import { sessionSchema } from '../types/api'
 export class ApiError extends Error {
   /** HTTP status, or 0 when the server could not be reached. */
   readonly status: number
+  /** Explanation from the server, if it sent one as text. */
+  readonly detail: string | null
 
-  constructor(status: number) {
+  constructor(status: number, detail: string | null = null) {
     super(`API error ${status}`)
     this.status = status
+    this.detail = detail
   }
 }
 
+async function toError(response: Response): Promise<ApiError> {
+  const body: unknown = await response.json().catch(() => null)
+  const detail = body && typeof body === 'object' && 'detail' in body ? body.detail : null
+  return new ApiError(response.status, typeof detail === 'string' ? detail : null)
+}
+
+/** A FormData body is sent as is, anything else as JSON. */
 type Options = { method?: string; body?: unknown }
 
 async function send(path: string, { method = 'GET', body }: Options): Promise<Response> {
   const token = useSession.getState().accessToken
   const headers: Record<string, string> = {}
   if (token) headers.Authorization = `Bearer ${token}`
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  const isForm = body instanceof FormData
+  if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json'
   try {
     return await fetch(`/api/v1${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: isForm || body === undefined ? body : JSON.stringify(body),
     })
   } catch {
     throw new ApiError(0)
@@ -62,7 +73,7 @@ async function requestOk(path: string, options: Options = {}): Promise<Response>
     if (useSession.getState().accessToken === token) await refreshSession()
     response = await send(path, options)
   }
-  if (!response.ok) throw new ApiError(response.status)
+  if (!response.ok) throw await toError(response)
   return response
 }
 

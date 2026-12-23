@@ -26,6 +26,15 @@ class Settings(BaseSettings):
     # Browsers send Secure cookies over HTTPS only, so local HTTP needs False.
     cookie_secure: bool = True
 
+    redis_url: str = "redis://localhost:6379/0"
+
+    s3_endpoint: str = "http://localhost:8333"
+    s3_bucket: str = "neuroforge"
+    s3_access_key: str
+    s3_secret_key: SecretStr
+
+    max_upload_mb: int = 50
+
     @property
     def database_url(self) -> URL:
         return URL.create(
