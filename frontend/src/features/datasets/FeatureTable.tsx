@@ -47,14 +47,14 @@ function FeatureRow({ column, feature, issues, onChange }: RowProps) {
             type="checkbox"
             checked={feature !== undefined}
             onChange={(event) => onChange(event.target.checked ? defaultFeature(column) : null)}
-            className="mt-1 accent-straw"
+            className="mt-px"
           />
           <span className="max-w-60 min-w-32 wrap-anywhere">{name}</span>
         </label>
         {issues.map(({ message, severity }) => (
           <p
             key={message}
-            className={`mt-1 max-w-60 pl-6 ${severity === 'error' ? 'text-alarm' : 'text-straw'}`}
+            className={`mt-1 max-w-60 pl-6 ${severity === 'error' ? 'text-alarm' : 'text-amber'}`}
           >
             {message}
           </p>
@@ -157,7 +157,7 @@ export function FeatureTable({ columns, features, issues, onChange }: Props) {
   return (
     <div className="max-h-[32rem] overflow-auto border-y border-seam/60">
       <table className="w-full text-sm">
-        <thead className="sticky top-0 bg-graphite text-ash">
+        <thead className="sticky top-0 bg-ground text-ash">
           <tr>
             <th className="px-3 py-2 text-left font-medium">Признак</th>
             <th className="px-3 py-2 text-left font-medium">Тип</th>

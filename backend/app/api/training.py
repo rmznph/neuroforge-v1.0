@@ -26,6 +26,7 @@ from app.repositories import models
 from app.repositories import training as repository
 from app.schemas.training import (
     ComparedRun,
+    Frame,
     TrainingRunCreate,
     TrainingRunResponse,
     TrainingRunUpdate,
@@ -131,6 +132,12 @@ def read_metrics(
     return repository.list_epochs(session, run.id, after, limit)
 
 
+@router.get("/training-runs/{run_id}/frames", response_model=list[Frame])
+def read_frames(run: RunDep) -> list[dict]:
+    """Pictures of the network in some epochs. Runs of older versions have none."""
+    return run.frames or []
+
+
 @router.post("/training-runs/{run_id}/pause", response_model=TrainingRunResponse)
 def pause_run(run: RunDep, session: SessionDep) -> TrainingRun:
     try:
@@ -212,7 +219,11 @@ def _load_update(user_id: uuid.UUID, run_id: uuid.UUID, after: int) -> TrainingU
         # A resumed run may have gone back to an earlier epoch.
         after = min(after, run.epochs_done)
         epochs = repository.list_epochs(session, run.id, after, EPOCHS_PER_MESSAGE)
-        return TrainingUpdate(run=TrainingRunResponse.model_validate(run), epochs=epochs)
+        return TrainingUpdate(
+            run=TrainingRunResponse.model_validate(run),
+            epochs=epochs,
+            network=service.network_picture(session, run),
+        )
 
 
 async def _authenticate(websocket: WebSocket) -> tuple[uuid.UUID, int] | None:

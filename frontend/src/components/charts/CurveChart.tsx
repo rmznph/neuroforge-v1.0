@@ -76,7 +76,7 @@ export function CurveChart({ title, points, xName, yName, baseline, hint }: Prop
           <path
             d={line(points)}
             fill="none"
-            className="stroke-steel"
+            className="stroke-azure"
             strokeWidth={2}
             strokeLinejoin="round"
           />
@@ -85,7 +85,7 @@ export function CurveChart({ title, points, xName, yName, baseline, hint }: Prop
               cx={x(current[0])}
               cy={y(current[1])}
               r={4}
-              className="fill-steel stroke-graphite"
+              className="fill-azure stroke-ground"
               strokeWidth={2}
             />
           )}

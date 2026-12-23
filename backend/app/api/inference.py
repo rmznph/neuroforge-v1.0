@@ -21,7 +21,7 @@ def predict_rows(body: PredictionRequest, saved: SavedModelDep) -> PredictionRes
     )
     frame = frame.where(frame.notna() & (frame != ""), None)
     try:
-        result = service.predict(saved, frame)
+        result = service.predict(saved, frame, body.trace)
     except DataError as error:
         raise HTTPException(status.HTTP_409_CONFLICT, str(error)) from None
     return PredictionResponse(
@@ -29,6 +29,7 @@ def predict_rows(body: PredictionRequest, saved: SavedModelDep) -> PredictionRes
         predictions=service.to_predictions(saved, result, len(frame)),
         warnings=result.warnings,
         inference_time_ms=result.milliseconds,
+        network=result.snapshot,
     )
 
 

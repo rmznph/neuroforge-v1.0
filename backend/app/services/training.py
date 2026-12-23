@@ -3,11 +3,15 @@
 The API only changes statuses. Training itself happens in `app.workers.training`.
 """
 
+import io
 import uuid
+from typing import Any
 
+import numpy as np
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core import storage
 from app.models import (
     Dataset,
     DatasetVersion,
@@ -18,7 +22,14 @@ from app.models import (
 )
 from app.schemas.training import TrainingRunCreate
 from app.services.models import data_shape, model_prefix
-from neural_spec import Architecture, TrainingConfig, analyse, resolve_loss
+from neural_spec import (
+    Architecture,
+    TrainingConfig,
+    analyse,
+    layer_chain,
+    resolve_loss,
+    take_snapshot,
+)
 
 
 class TrainingRefusedError(Exception):
@@ -36,6 +47,17 @@ def lock_key(run_id: uuid.UUID) -> int:
 
 def report_key(run: TrainingRun) -> str:
     return f"{run_prefix(run.model, run.id)}report.json"
+
+
+def network_picture(session: Session, run: TrainingRun) -> dict[str, Any] | None:
+    """The latest snapshot. Runs of older versions did not make one, so it is made from weights."""
+    if run.network is None and run.status != "running" and run.checkpoint_epoch is not None:
+        content = storage.load(f"{run_prefix(run.model, run.id)}weights.npz")
+        chain = layer_chain(Architecture.model_validate(run.version.architecture), run.task)
+        with np.load(io.BytesIO(content), allow_pickle=False) as weights:
+            run.network = take_snapshot(chain, dict(weights)).model_dump(mode="json")
+        session.commit()
+    return run.network
 
 
 def _check(

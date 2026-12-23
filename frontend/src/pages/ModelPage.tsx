@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Trash2 } from 'lucide-react'
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { useNavigate, useParams } from 'react-router'
 import { Button } from '../components/ui/Button'
+import { confirm } from '../components/ui/Confirm'
 import { ErrorMessage } from '../components/ui/ErrorMessage'
 import { Select } from '../components/ui/Select'
 import { DataSelect, toModelData } from '../features/model-builder/DataSelect'
@@ -16,9 +18,11 @@ import {
   listPreparedData,
   listVersions,
 } from '../services/models'
+import { useSetPlace } from '../stores/place'
 import type { Architecture, ModelVersion } from '../types/model'
 
-const UNSAVED = 'В сети есть несохранённые изменения. Уйти без них?'
+const UNSAVED = 'Уйти без сохранения?'
+const UNSAVED_TEXT = 'В сети есть изменения, которых нет ни в одной версии. Они пропадут.'
 const time = new Intl.DateTimeFormat('ru', { dateStyle: 'short', timeStyle: 'short' })
 
 export function ModelPage() {
@@ -31,7 +35,7 @@ function ModelEditor({ modelId }: { modelId: string }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [isDirty, setDirty] = useState(false)
-  const allowLeaving = useLeaveGuard(isDirty, UNSAVED)
+  const allowLeaving = useLeaveGuard(isDirty, UNSAVED, UNSAVED_TEXT)
 
   const model = useQuery({ queryKey: ['models', modelId], queryFn: () => getModel(modelId) })
   const versions = useQuery({
@@ -39,6 +43,11 @@ function ModelEditor({ modelId }: { modelId: string }) {
     queryFn: () => listVersions(modelId),
   })
   const projectId = model.data?.project_id
+  useSetPlace(
+    projectId && model.data
+      ? { projectId, section: 'models', crumbs: [{ label: model.data.name }] }
+      : null,
+  )
   const prepared = useQuery({
     queryKey: ['prepared-data', projectId],
     queryFn: () => listPreparedData(projectId ?? ''),
@@ -67,7 +76,7 @@ function ModelEditor({ modelId }: { modelId: string }) {
     mutationFn: () => deleteModel(modelId),
     onSuccess: async () => {
       allowLeaving()
-      await navigate(`/projects/${projectId ?? ''}`)
+      await navigate(`/projects/${projectId ?? ''}/models`)
       queryClient.removeQueries({ queryKey: ['models', modelId] })
       await queryClient.invalidateQueries({ queryKey: ['models'] })
     },
@@ -83,18 +92,33 @@ function ModelEditor({ modelId }: { modelId: string }) {
     )
   }
   if (!model.data || !versions.data || !version.data || !prepared.data || !chosen) {
-    return <p className="px-5 py-10 text-ash">Загружаем модель…</p>
+    return (
+      <div role="status" aria-label="Загружаем модель" className="p-4 lg:p-6">
+        <div className="skeleton h-[70dvh]" />
+      </div>
+    )
   }
 
   const { name, task, preparation_id } = model.data
   const actionError = changeData.error ?? remove.error
 
-  const openVersion = (value: string) => {
-    if (isDirty && !window.confirm('Открыть другую версию? Несохранённые изменения пропадут.')) {
-      return
+  const openVersion = async (value: string) => {
+    const question = {
+      title: 'Открыть другую версию?',
+      text: 'Несохранённые изменения пропадут.',
+      action: 'Открыть версию',
     }
+    if (isDirty && !(await confirm(question))) return
     setDirty(false)
     setChosen({ opened: Number(value), current: Number(value) })
+  }
+  const askToRemove = async () => {
+    const isAgreed = await confirm({
+      title: `Удалить модель «${name}»?`,
+      text: 'Вместе с ней пропадут все версии сети и запуски обучения.',
+      action: 'Удалить модель',
+    })
+    if (isAgreed) remove.mutate()
   }
   const handleSaved = (number: number, architecture: Architecture) => {
     setChosen({ ...chosen, current: number })
@@ -116,15 +140,12 @@ function ModelEditor({ modelId }: { modelId: string }) {
   }
 
   return (
-    <div className="lg:flex lg:h-[calc(100dvh-3.875rem)] lg:min-h-[36rem] lg:flex-col">
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4">
-        <Link to={`/projects/${projectId ?? ''}`} className="text-ash underline hover:text-chalk">
-          К проекту
-        </Link>
-        <h1 className="mr-auto min-w-0 truncate text-2xl font-bold" title={name}>
+    <div className="lg:flex lg:h-[calc(100dvh-3.5rem)] lg:min-h-[36rem] lg:flex-col">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3 lg:px-6">
+        <h1 className="min-w-0 flex-1 basis-60 truncate text-xl font-bold" title={name}>
           {name}
         </h1>
-        <label className="flex max-w-full min-w-0 items-center gap-2 text-sm">
+        <label className="flex max-w-full min-w-0 items-center gap-2 text-sm lg:max-w-68 xl:max-w-full">
           <span className="text-ash">Данные</span>
           <DataSelect
             value={preparation_id ?? task}
@@ -138,27 +159,22 @@ function ModelEditor({ modelId }: { modelId: string }) {
           <Select<string>
             value={String(chosen.current)}
             options={versionOptions}
-            onChange={openVersion}
+            onChange={(value) => void openVersion(value)}
           />
         </label>
-        <Link
-          to={`/models/${modelId}/training`}
-          className="rounded-md border border-seam px-4 py-2 font-medium hover:bg-plate"
-        >
-          Обучение
-        </Link>
         <Button
-          variant="danger"
+          variant="quiet"
+          size="icon"
+          aria-label="Удалить модель"
+          title="Удалить модель"
           disabled={remove.isPending}
-          onClick={() => {
-            if (window.confirm(`Удалить модель «${name}» со всеми версиями?`)) remove.mutate()
-          }}
+          onClick={() => void askToRemove()}
         >
-          Удалить модель
+          <Trash2 size={18} aria-hidden />
         </Button>
       </div>
       {actionError && (
-        <div className="px-5 pb-4">
+        <div className="px-4 pb-4 lg:px-6">
           <ErrorMessage>{describeError(actionError)}</ErrorMessage>
         </div>
       )}

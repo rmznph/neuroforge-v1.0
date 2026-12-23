@@ -8,13 +8,14 @@ and saved between them.
 import json
 import time
 from abc import ABC, abstractmethod
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from typing import Any, BinaryIO, ClassVar, NamedTuple, Protocol
 
 import numpy as np
 
 from neural_spec.analysis import layer_chain
 from neural_spec.architecture import Architecture, Task
+from neural_spec.snapshot import Snapshot, take_snapshot
 from neural_spec.training import EpochResult, TrainingConfig, resolve_loss
 from neural_spec.weights import Weights
 
@@ -39,7 +40,14 @@ class Network(Protocol):
     def weights(self) -> Weights:
         """Everything that must be saved to restore the network."""
 
+    @property
+    def views(self) -> Mapping[str, Any]:
+        """The same arrays or tensors without copying them."""
+
     def load_weights(self, weights: Weights) -> None: ...
+
+    def trace(self, row: Array) -> dict[str, Array]:
+        """What every block gives for one row, by the ids of the blocks."""
 
     def output(self, x: Array) -> Array:
         """The raw output: logits or predicted values."""
@@ -105,6 +113,7 @@ class BaseTrainer(ABC):
         classes = None if task == "regression" else max(chain[-1].units, 2)
         self._train = _check_table(train, chain[0].features, classes)
         self._validation = validation and _check_table(validation, chain[0].features, classes)
+        self._chain = chain
         self._output_id = chain[-1].id
         self._target_shift, self._target_scale = 0.0, 1.0
         if task == "regression":
@@ -139,6 +148,12 @@ class BaseTrainer(ABC):
         weights[f"{self._output_id}.bias"] *= self._target_scale
         weights[f"{self._output_id}.bias"] += self._target_shift
         return weights
+
+    def snapshot(self) -> Snapshot:
+        """The network as it is now, with the signal of the first training row."""
+        row = self._train.x[0]
+        trace = {self._chain[0].id: row, **self.network.trace(row)}
+        return take_snapshot(self._chain, self.network.views, trace)
 
     @abstractmethod
     def _train_batches(self, batches: Iterator[Array]) -> tuple[Totals, dict[str, float]]:

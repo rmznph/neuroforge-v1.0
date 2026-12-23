@@ -5,19 +5,20 @@ import { useSession } from '../../stores/session'
 import {
   trainingUpdateSchema,
   type Epoch,
+  type Snapshot,
   type TrainingRun,
   type TrainingUpdate,
 } from '../../types/training'
 
-export type Live = { run: TrainingRun; epochs: Epoch[] }
+export type Live = { run: TrainingRun; epochs: Epoch[]; network: Snapshot | null }
 
 /** Add new epochs. A resumed run may go back to a checkpoint, then later epochs are replaced. */
-export function applyUpdate(live: Live | null, { run, epochs }: TrainingUpdate): Live {
+export function applyUpdate(live: Live | null, { run, epochs, network }: TrainingUpdate): Live {
   const known = live?.epochs ?? []
   const limit = Math.min(run.epochs_done, (epochs[0]?.epoch ?? Infinity) - 1)
   const isExtension = (known.at(-1)?.epoch ?? 0) <= limit
-  if (isExtension && epochs.length === 0) return { run, epochs: known }
-  return { run, epochs: [...known.filter(({ epoch }) => epoch <= limit), ...epochs] }
+  if (isExtension && epochs.length === 0) return { run, epochs: known, network }
+  return { run, epochs: [...known.filter(({ epoch }) => epoch <= limit), ...epochs], network }
 }
 
 const RETRY_MS = 2000
@@ -72,7 +73,9 @@ export function useTrainingRun(runId: string) {
 
   /** Show the answer to a command at once, and listen again if the run had ended. */
   const setRun = useCallback((run: TrainingRun) => {
-    setLive((previous) => applyUpdate(previous, { run, epochs: [] }))
+    setLive((previous) =>
+      applyUpdate(previous, { run, epochs: [], network: previous?.network ?? null }),
+    )
     setAttempt((value) => value + 1)
   }, [])
 

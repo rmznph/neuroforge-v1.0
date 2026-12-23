@@ -104,6 +104,9 @@ def _fit_numeric(values: pd.Series, feature: NumericFeature) -> dict[str, Any]:
         "offset": float(offset),
         # A constant column has no spread; dividing by 1 turns it into zeros.
         "scale": float(scale) or 1.0,
+        # The range of the training rows. Answers outside of it are less reliable.
+        "low": float(present.min()),
+        "high": float(present.max()),
         "outputs": [feature.name],
     }
 

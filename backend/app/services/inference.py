@@ -18,7 +18,7 @@ from app.services.data.reading import number_to_text
 from app.services.metrics import classification, regression
 from app.services.registry import saved_prefix
 from neural_core import Network
-from neural_spec import Architecture
+from neural_spec import Architecture, Snapshot, layer_chain, take_snapshot
 
 MAX_FILE_MB = 10
 MAX_FILE_ROWS = 100_000
@@ -37,6 +37,7 @@ class Result:
     errors: dict[int, str]
     warnings: list[str]
     milliseconds: float
+    snapshot: Snapshot | None = None
 
 
 @lru_cache(maxsize=8)
@@ -91,16 +92,22 @@ def _to_matrix(
     return matrix, rows, errors, warnings
 
 
-def predict(saved: SavedModel, frame: pd.DataFrame) -> Result:
+def predict(saved: SavedModel, frame: pd.DataFrame, trace: bool = False) -> Result:
     weights = load_weights(saved)
     started = time.perf_counter()
     matrix, rows, errors, warnings = _to_matrix(frame, saved.transform["features"])
     # A network remembers the last batch, so parallel requests must not share one.
-    network = Network(Architecture.model_validate(saved.architecture), saved.task)
+    architecture = Architecture.model_validate(saved.architecture)
+    network = Network(architecture, saved.task)
     network.load_weights(weights)
     output = network.output(matrix) if len(rows) else np.zeros((0, 1))
     milliseconds = (time.perf_counter() - started) * 1000
-    return Result(output, rows, errors, warnings, round(milliseconds, 3))
+    snapshot = None
+    if trace and len(rows):
+        chain = layer_chain(architecture, saved.task)
+        signal = {chain[0].id: matrix[0], **network.trace(matrix[0])}
+        snapshot = take_snapshot(chain, network.views, signal)
+    return Result(output, rows, errors, warnings, round(milliseconds, 3), snapshot)
 
 
 def _probabilities(output: np.ndarray) -> np.ndarray:

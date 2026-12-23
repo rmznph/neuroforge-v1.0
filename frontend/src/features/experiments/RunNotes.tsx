@@ -25,8 +25,6 @@ export function RunNotes({ run, onSaved }: Props) {
   const isChanged = name.trim() !== run.name || note.trim() !== run.note
 
   return (
-    <section>
-      <h2 className="mb-4 text-xl font-semibold">Заметки</h2>
       <form
         className="max-w-xl space-y-4"
         onSubmit={(event) => {
@@ -53,6 +51,5 @@ export function RunNotes({ run, onSaved }: Props) {
           {isChanged ? 'Сохранить заметки' : 'Сохранено'}
         </Button>
       </form>
-    </section>
   )
 }

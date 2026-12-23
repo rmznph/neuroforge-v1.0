@@ -41,11 +41,11 @@ export function DataOverview({ content: { profile, preview } }: { content: Datas
       </dl>
 
       <section>
-        <h2 className="mb-1 text-xl font-semibold">Столбцы</h2>
+        <h2 className="mb-1 text-lg font-semibold">Столбцы</h2>
         <p className="mb-4 text-ash">Нажмите на название, чтобы увидеть распределение значений.</p>
-        <div className="max-h-96 overflow-auto border-y border-seam/60">
+        <div className="max-h-96 overflow-auto rounded-xl border border-seam/60 bg-plate/60">
           <table className="w-full text-sm">
-            <thead className="sticky top-0 bg-graphite">
+            <thead className="sticky top-0 bg-plate">
               <tr>
                 <th className={headCell}>Название</th>
                 <th className={headCell}>Тип</th>
@@ -62,14 +62,14 @@ export function DataOverview({ content: { profile, preview } }: { content: Datas
               {profile.columns.map((item, index) => (
                 <tr
                   key={item.name}
-                  className={`border-t border-seam/60 ${index === selected ? 'bg-plate' : ''}`}
+                  className={`border-t border-seam/60 ${index === selected ? 'bg-raise/70' : ''}`}
                 >
                   <td className="px-3 py-2">
                     <button
                       type="button"
                       aria-pressed={index === selected}
                       onClick={() => setSelected(index)}
-                      className={`max-w-60 truncate text-left underline decoration-seam underline-offset-4 hover:decoration-chalk ${index === selected ? 'font-semibold text-straw' : ''}`}
+                      className={`max-w-60 truncate text-left underline decoration-seam underline-offset-4 hover:decoration-chalk ${index === selected ? 'font-semibold text-teal' : ''}`}
                     >
                       {item.name}
                     </button>
@@ -97,16 +97,16 @@ export function DataOverview({ content: { profile, preview } }: { content: Datas
 
       {profile.correlation && (
         <section>
-          <h2 className="mb-4 text-xl font-semibold">Связь числовых столбцов</h2>
+          <h2 className="mb-4 text-lg font-semibold">Связь числовых столбцов</h2>
           <CorrelationMatrix correlation={profile.correlation} />
         </section>
       )}
 
       <section>
-        <h2 className="mb-4 text-xl font-semibold">Первые строки</h2>
-        <div className="max-h-96 overflow-auto border-y border-seam/60">
+        <h2 className="mb-4 text-lg font-semibold">Первые строки</h2>
+        <div className="max-h-96 overflow-auto rounded-xl border border-seam/60 bg-plate/60">
           <table className="w-full text-sm">
-            <thead className="sticky top-0 bg-graphite">
+            <thead className="sticky top-0 bg-plate">
               <tr>
                 {preview.columns.map((name) => (
                   <th key={name} className={headCell}>

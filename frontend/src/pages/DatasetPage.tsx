@@ -1,20 +1,31 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Trash2 } from 'lucide-react'
+import { useRef } from 'react'
+import { useNavigate, useParams } from 'react-router'
 import { Button } from '../components/ui/Button'
+import { confirm } from '../components/ui/Confirm'
 import { ErrorMessage } from '../components/ui/ErrorMessage'
+import { PageHeader } from '../components/ui/PageHeader'
+import { Tabs, useTab } from '../components/ui/Tabs'
 import { DataOverview } from '../features/datasets/DataOverview'
 import { PreparationForm } from '../features/datasets/PreparationForm'
 import { PreparationList } from '../features/datasets/PreparationList'
 import { describeError } from '../services/api'
 import { deleteDataset, getDataset, getDatasetContent } from '../services/datasets'
+import { useSetPlace } from '../stores/place'
 import { formatBytes } from '../utils/format'
+
+const TABS = [
+  ['overview', 'Обзор'],
+  ['preparation', 'Подготовка'],
+] as const
 
 export function DatasetPage() {
   const { datasetId = '' } = useParams()
-  const [searchParams] = useSearchParams()
-  const isPreparation = searchParams.get('tab') === 'preparation'
+  const tab = useTab(TABS)
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const preparation = useRef<HTMLDivElement>(null)
 
   const dataset = useQuery({
     queryKey: ['datasets', datasetId],
@@ -32,13 +43,30 @@ export function DatasetPage() {
   const remove = useMutation({
     mutationFn: () => deleteDataset(datasetId),
     onSuccess: async () => {
-      await navigate(`/projects/${dataset.data?.project_id ?? ''}`)
+      await navigate(`/projects/${dataset.data?.project_id ?? ''}/data`)
       queryClient.removeQueries({ queryKey: ['datasets', datasetId] })
       await queryClient.invalidateQueries({ queryKey: ['datasets'] })
     },
   })
 
-  if (dataset.isPending) return <p className="text-ash">Загружаем датасет…</p>
+  useSetPlace(
+    dataset.data
+      ? {
+          projectId: dataset.data.project_id,
+          section: 'data',
+          crumbs: [{ label: dataset.data.name }],
+        }
+      : null,
+  )
+
+  if (dataset.isPending) {
+    return (
+      <div role="status" aria-label="Загружаем датасет" className="space-y-6">
+        <div className="skeleton h-9 w-64" />
+        <div className="skeleton h-80" />
+      </div>
+    )
+  }
   if (dataset.isError) {
     const notFound = 'Такого датасета нет. Возможно, его удалили.'
     return (
@@ -46,72 +74,60 @@ export function DatasetPage() {
     )
   }
 
-  const { name, project_id, version } = dataset.data
-  const confirmRemoval = () => {
-    if (window.confirm(`Удалить датасет «${name}» и подготовленные из него выборки?`)) {
-      remove.mutate()
-    }
+  const { name, version } = dataset.data
+  const askToRemove = async () => {
+    const isAgreed = await confirm({
+      title: `Удалить датасет «${name}»?`,
+      text: 'Вместе с ним пропадут подготовленные из него выборки. Обученные модели останутся.',
+      action: 'Удалить датасет',
+    })
+    if (isAgreed) remove.mutate()
   }
-  const tabClass = (active: boolean) =>
-    `border-b-2 pb-2 ${active ? 'border-straw' : 'border-transparent text-ash hover:text-chalk'}`
 
   return (
     <>
-      <Link to={`/projects/${project_id}`} className="text-ash underline hover:text-chalk">
-        К проекту
-      </Link>
-      <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-3xl font-bold wrap-anywhere">{name}</h1>
-          <p className="mt-2 text-ash wrap-anywhere">
-            Файл {version.filename}, {formatBytes(version.size_bytes)}
-          </p>
-        </div>
-        <Button variant="danger" onClick={confirmRemoval} disabled={remove.isPending}>
-          Удалить датасет
+      <PageHeader
+        title={name}
+        text={`Файл ${version.filename}, ${formatBytes(version.size_bytes)}`}
+      >
+        <Button
+          variant="quiet"
+          size="small"
+          onClick={() => void askToRemove()}
+          disabled={remove.isPending}
+        >
+          <Trash2 size={16} aria-hidden /> Удалить
         </Button>
-      </div>
+      </PageHeader>
       {remove.isError && <ErrorMessage>{describeError(remove.error)}</ErrorMessage>}
-
-      <div className="mt-8">
-        {version.status === 'processing' && (
-          <p role="status" className="text-ash">
-            Анализируем файл. Страница обновится сама.
-          </p>
-        )}
-        {version.status === 'failed' && (
-          <ErrorMessage>{version.error ?? 'Не удалось обработать файл.'}</ErrorMessage>
-        )}
-        {content.isError && <ErrorMessage>{describeError(content.error)}</ErrorMessage>}
-        {content.data && (
-          <>
-            <nav aria-label="Разделы датасета" className="mb-8 flex gap-6 border-b border-seam/60">
-              <Link
-                to="?"
-                aria-current={isPreparation ? undefined : 'page'}
-                className={tabClass(!isPreparation)}
-              >
-                Обзор
-              </Link>
-              <Link
-                to="?tab=preparation"
-                aria-current={isPreparation ? 'page' : undefined}
-                className={tabClass(isPreparation)}
-              >
-                Подготовка
-              </Link>
-            </nav>
-            {isPreparation ? (
-              <div className="space-y-12">
-                <PreparationForm datasetId={datasetId} profile={content.data.profile} />
-                <PreparationList datasetId={datasetId} />
-              </div>
-            ) : (
-              <DataOverview content={content.data} />
-            )}
-          </>
-        )}
-      </div>
+      {version.status === 'processing' && (
+        <div role="status">
+          <p className="mb-4 text-ash">Анализируем файл. Страница обновится сама.</p>
+          <div className="skeleton h-80" />
+        </div>
+      )}
+      {version.status === 'failed' && (
+        <ErrorMessage>{version.error ?? 'Не удалось обработать файл.'}</ErrorMessage>
+      )}
+      {content.isError && <ErrorMessage>{describeError(content.error)}</ErrorMessage>}
+      {content.data && (
+        <>
+          <Tabs label="Разделы датасета" tabs={TABS} />
+          {tab === 'preparation' ? (
+            <div ref={preparation} className="scroll-mt-20 space-y-12">
+              <PreparationList datasetId={datasetId} projectId={dataset.data.project_id} />
+              <PreparationForm
+                datasetId={datasetId}
+                profile={content.data.profile}
+                // The result and the next step are above the long form.
+                onPrepared={() => preparation.current?.scrollIntoView({ block: 'start' })}
+              />
+            </div>
+          ) : (
+            <DataOverview content={content.data} />
+          )}
+        </>
+      )}
     </>
   )
 }

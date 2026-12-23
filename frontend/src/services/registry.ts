@@ -35,8 +35,12 @@ export const deleteSavedModel = (id: string) =>
 export const exportModel = (id: string, format: ExportFormat) =>
   requestBlob(`/registry/models/${id}/export?format=${format}`)
 
+/** An answer together with the signal that went through the network. */
 export const predictRow = (id: string, row: Row) =>
-  request(predictionResponseSchema, `/inference/${id}`, { method: 'POST', body: { rows: [row] } })
+  request(predictionResponseSchema, `/inference/${id}`, {
+    method: 'POST',
+    body: { rows: [row], trace: true },
+  })
 
 export function predictFile(id: string, file: File) {
   const body = new FormData()

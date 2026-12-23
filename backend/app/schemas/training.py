@@ -4,7 +4,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
-from neural_spec import Architecture, EpochResult, Task, TrainingConfig
+from neural_spec import Architecture, EpochResult, Snapshot, Task, TrainingConfig
 
 Engine = Literal["numpy", "pytorch"]
 Device = Literal["auto", "cpu", "cuda"]
@@ -83,6 +83,12 @@ class TrainingUpdate(BaseModel):
     run: TrainingRunResponse
     # Epochs since the previous message.
     epochs: list[EpochResult]
+    # A picture of the network now. None before the first epoch.
+    network: Snapshot | None
+
+
+class Frame(Snapshot):
+    epoch: int
 
 
 class HistoryPoint(BaseModel):

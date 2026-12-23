@@ -192,3 +192,35 @@ export function fitToData(nodes: BlockNode[], { features, classes }: PreparedDat
     return node
   })
 }
+
+/** Columns and blocks after them, as the canvas with neurons shows them. */
+type Layers = { id: string; block: { type: string }; chips: { id: string }[] }[]
+
+const ownerOf = (columns: Layers, id: string | undefined) =>
+  columns.find((column) => column.id === id || column.chips.some((chip) => chip.id === id))
+
+/** Add a layer with an activation after the selected layer or before the output. */
+export function addLayer(
+  graph: Graph,
+  columns: Layers,
+  selectedId: string | undefined,
+  newId: () => string,
+): Graph {
+  const owner = ownerOf(columns, selectedId)
+  // After the output the layer would go before it, that is what the default place means.
+  const anchor = owner && owner.block.type !== 'output' ? (owner.chips.at(-1) ?? owner).id : undefined
+  const [layer, activation] = [newId(), newId()]
+  const withLayer = insertBlock(graph, { type: 'dense', units: 16 }, layer, anchor)
+  const { nodes, edges } = insertBlock(withLayer, { type: 'relu' }, activation, layer)
+  return { nodes: select(nodes, layer), edges }
+}
+
+/** The hidden layer that «remove layer» is about: the selected one or the last. */
+export function removableLayer<T extends Layers[number]>(
+  columns: T[],
+  selectedId: string | undefined,
+): T | undefined {
+  const owner = ownerOf(columns, selectedId) as T | undefined
+  if (owner?.block.type === 'dense') return owner
+  return columns.filter(({ block }) => block.type === 'dense').at(-1)
+}

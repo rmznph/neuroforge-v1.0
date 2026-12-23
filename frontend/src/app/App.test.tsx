@@ -13,6 +13,23 @@ const project = {
   updated_at: '2026-01-01T00:00:00Z',
 }
 
+const dataset = {
+  id: 'd1',
+  project_id: 'p1',
+  name: 'Ирисы',
+  created_at: '2026-01-01T00:00:00Z',
+  version: {
+    number: 1,
+    status: 'processing',
+    error: null,
+    filename: 'Ирисы.csv',
+    format: 'csv',
+    size_bytes: 10,
+    row_count: null,
+    column_count: null,
+  },
+}
+
 type Handler = (init: RequestInit) => [status: number, body?: unknown]
 let routes: Record<string, Handler>
 const fetchMock = vi.fn((url: string, init: RequestInit) => {
@@ -27,6 +44,8 @@ beforeEach(() => {
   window.history.replaceState(null, '', '/')
   useSession.setState({ status: 'loading', user: null, accessToken: null })
   vi.stubGlobal('fetch', fetchMock)
+  // jsdom has no screen. A narrow one keeps the drawing beside the form out of the tests.
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
 })
 
 afterEach(() => {
@@ -100,4 +119,35 @@ test('profile confirms that the name was saved until it is changed again', async
 
   fireEvent.change(name, { target: { value: 'Ada' } })
   expect(screen.queryByText('Сохранено')).toBeNull()
+})
+
+test('a newcomer starts with the sample', async () => {
+  let projects: unknown[] = []
+  let uploads = 0
+  routes = {
+    'POST /auth/refresh': () => [200, session('t1')],
+    'GET /projects': () => [200, projects],
+    'GET /projects/p1': () => [200, project],
+    'POST /projects': () => {
+      projects = [project]
+      return [201, project]
+    },
+    'POST /datasets': () => {
+      uploads += 1
+      return [201, dataset]
+    },
+  }
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
+    url === '/samples/irises.csv'
+      ? Promise.resolve(new Response('длина;вид'))
+      : fetchMock(url, init!),
+  )
+  render(<App />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Начать с примера' }))
+  expect(await screen.findByRole('heading', { name: 'Ирисы' })).toBeTruthy()
+  expect(uploads).toBe(1)
+  // Sections of the project appear in the menu.
+  expect(screen.getAllByRole('link', { name: 'Эксперименты' })[0]?.getAttribute('href')).toBe(
+    '/projects/p1/experiments',
+  )
 })

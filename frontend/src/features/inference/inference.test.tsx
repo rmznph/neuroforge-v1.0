@@ -3,16 +3,27 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { ModelFeature, SavedModel } from '../../types/registry'
 import { FilePrediction } from './FilePrediction'
-import { initialValues, PredictionForm, readValues } from './PredictionForm'
+import { Playground } from './Playground'
+import { initialValues, readValues, sliderLimits } from './values'
+
+// The canvas needs the sizes of elements, which jsdom does not know.
+vi.mock('../network/NetworkCanvas', () => ({ NetworkCanvas: () => null }))
 
 const features: ModelFeature[] = [
-  { kind: 'numeric', name: 'size', fill: 12.34567 },
-  { kind: 'numeric', name: 'price', fill: null },
-  { kind: 'categorical', name: 'city', fill: null, categories: ['Омск', 'Уфа'] },
+  { kind: 'numeric', name: 'size', fill: 12.34567, low: 4.3, high: 19.95, outputs: ['size'] },
+  { kind: 'numeric', name: 'price', fill: null, outputs: ['price'] },
+  {
+    kind: 'categorical',
+    name: 'city',
+    fill: null,
+    categories: ['Омск', 'Уфа'],
+    outputs: ['city=Омск', 'city=Уфа'],
+  },
 ]
 const model = {
   id: 'm1',
   task: 'classification',
+  architecture: { nodes: [], edges: [] },
   transform: { features, target: { name: 'bought', classes: ['да', 'нет'] } },
 } as unknown as SavedModel
 
@@ -25,7 +36,7 @@ function show(page: 'row' | 'file', answer: unknown) {
   })
   render(
     <QueryClientProvider client={new QueryClient()}>
-      {page === 'row' ? <PredictionForm model={model} /> : <FilePrediction model={model} />}
+      {page === 'row' ? <Playground model={model} /> : <FilePrediction model={model} />}
     </QueryClientProvider>,
   )
 }
@@ -50,34 +61,47 @@ test('typical values are filled in and numbers are read in the Russian way', () 
   })
 })
 
-test('one object gets an answer with probabilities', async () => {
+test('the answer follows the values', async () => {
   show('row', {
     predictions: [{ class: 'нет', confidence: 0.9, probabilities: { да: 0.1, нет: 0.9 } }],
     warnings: ['Осторожно'],
     inference_time_ms: 1.5,
   })
-  fireEvent.click(screen.getByRole('button', { name: 'Получить ответ' }))
-  await screen.findByText('Заполните это поле')
-  expect(requests).toEqual([])
-
+  // Nothing is asked until every needed field is filled in.
+  expect(screen.getByText('Заполните это поле')).toBeTruthy()
   fireEvent.change(screen.getByLabelText('price'), { target: { value: '7,5' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Получить ответ' }))
   await screen.findByText('Осторожно')
   expect(requests).toEqual([
     {
       url: '/api/v1/inference/m1',
-      body: { rows: [{ size: 12.35, price: 7.5, city: 'Омск' }] },
+      body: { rows: [{ size: 12.35, price: 7.5, city: 'Омск' }], trace: true },
     },
   ])
   const shares = screen.getByRole('list', { name: 'Вероятности классов' })
   expect([...shares.children].map((item) => item.textContent)).toEqual([
-    'нет90\u00a0%',
     'да10\u00a0%',
+    'нет90\u00a0%',
   ])
 
-  // The answer disappears as soon as it is out of date.
-  fireEvent.change(screen.getByLabelText('price'), { target: { value: '8' } })
+  // The answer disappears as soon as it does not belong to the values.
+  fireEvent.change(screen.getByLabelText('price'), { target: { value: 'много' } })
   expect(screen.queryByText('Осторожно')).toBeNull()
+})
+
+test('a slider covers the known values and warns about others', () => {
+  show('row', { predictions: [{ class: 'да' }], warnings: [], inference_time_ms: 1 })
+  const slider = screen.getByRole('slider', { name: 'size, ползунок' })
+  expect([slider.getAttribute('min'), slider.getAttribute('max')]).toEqual(['4.3', '20'])
+  fireEvent.change(slider, { target: { value: '15.5' } })
+  expect(screen.getByLabelText<HTMLInputElement>('size').value).toBe('15,5')
+  expect(screen.queryByText(/В обучающих данных было/)).toBeNull()
+  fireEvent.change(screen.getByLabelText('size'), { target: { value: '100' } })
+  expect(screen.getByText(/В обучающих данных было от 4,3 до 19,95/)).toBeTruthy()
+})
+
+test('limits of a slider are round and keep every value inside', () => {
+  expect(sliderLimits(0.1, 2.5)).toEqual({ step: 0.01, min: 0.1, max: 2.5 })
+  expect(sliderLimits(1032, 98765)).toEqual({ step: 1000, min: 1000, max: 99000 })
 })
 
 test('a file shows answers first and the quality', async () => {

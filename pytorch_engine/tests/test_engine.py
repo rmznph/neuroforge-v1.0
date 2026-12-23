@@ -172,3 +172,16 @@ def test_device_description():
     assert info.type == "cpu"
     assert info.name
     assert info.torch_version == torch.__version__
+
+
+@pytest.mark.parametrize("device", DEVICES)
+def test_snapshots_match_numpy_core(device):
+    spec = network_spec(DENSE, NORM, {"type": "relu"}, DROPOUT)
+    data = (spec, "classification", TrainingConfig(epochs=1), rings(64))
+    core, trainer = CoreTrainer(*data), Trainer(*data, device=device)
+    # The dropout of the engines differs, so only the starting weights are the same.
+    for own, other in zip(core.snapshot().layers, trainer.snapshot().layers, strict=True):
+        assert (own.id, own.neurons) == (other.id, other.neurons)
+        np.testing.assert_allclose(own.values, other.values, rtol=2e-3, atol=1e-5)
+        if own.weights:
+            np.testing.assert_allclose(own.weights, other.weights, rtol=2e-3)

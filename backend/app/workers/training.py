@@ -39,6 +39,8 @@ logger = logging.getLogger(__name__)
 # How often results are written and commands are read, if epochs are shorter.
 REPORT_SECONDS = 0.5
 CHECKPOINT_SECONDS = 30
+# Snapshots of the network kept for every run.
+MAX_FRAMES = 40
 WEEK = 7 * 24 * 60 * 60
 
 
@@ -138,6 +140,13 @@ def _evaluate(
         return None
 
 
+def frame_epochs(total: int) -> set[int]:
+    """Epochs to remember for watching the training again. Most of them are at the start,
+    because that is when a network changes the most."""
+    last = MAX_FRAMES - 1
+    return {max(1, round(total * (i / last) ** 2)) for i in range(MAX_FRAMES)}
+
+
 class _Reporter:
     """Writes results to the database and the storage, and reads commands of the user."""
 
@@ -147,6 +156,8 @@ class _Reporter:
         self._trainer = trainer
         self._prefix = run_prefix(run.model, run.id)
         self._results: list[EpochResult] = []
+        self._frame_epochs = frame_epochs(trainer.config.epochs)
+        self._frames: list[dict[str, Any]] = []
         self._reported_at = self._saved_at = time.monotonic()
 
     def load_checkpoint(self) -> None:
@@ -161,6 +172,8 @@ class _Reporter:
             delete(EpochMetrics).where(EpochMetrics.run_id == run.id, EpochMetrics.epoch > epoch)
         )
         kept = select(EpochMetrics.result).where(EpochMetrics.run_id == run.id)
+        self._frames = [frame for frame in run.frames or [] if frame["epoch"] <= epoch]
+        run.frames = self._frames
         run.epochs_done = epoch
         run.seconds = sum(result["seconds"] for result in self._session.scalars(kept))
         self._session.commit()
@@ -168,6 +181,10 @@ class _Reporter:
     def add(self, result: EpochResult) -> str | None:
         """Remember an epoch. Returns a command of the user, if there is one."""
         self._results.append(result)
+        if result.epoch in self._frame_epochs:
+            picture = self._trainer.snapshot().model_dump(mode="json")
+            # A new list, because SQLAlchemy does not see changes inside the old one.
+            self._frames = [*self._frames, {"epoch": result.epoch, **picture}]
         now = time.monotonic()
         if now - self._saved_at >= CHECKPOINT_SECONDS:
             self.save_checkpoint()
@@ -198,6 +215,9 @@ class _Reporter:
             )
             run.epochs_done = result.epoch
             run.seconds += result.seconds
+        if self._results:
+            run.network = self._trainer.snapshot().model_dump(mode="json")
+            run.frames = self._frames
         self._results.clear()
         command = run.command
         if status:

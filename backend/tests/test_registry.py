@@ -194,6 +194,25 @@ def test_regression(saved, ask, engine):
     assert prediction["value"] == pytest.approx(1_300_000, abs=150_000)
 
 
+def test_signal_goes_through_the_network(client, headers, saved):
+    model = saved()
+    url = f"{INFERENCE}/{model['id']}"
+    assert "network" not in client.post(url, headers=headers, json={"rows": ROWS}).json()
+    body = client.post(url, headers=headers, json={"rows": ROWS, "trace": True}).json()
+    layers = body["network"]["layers"]
+    assert layers[0]["values"][0] < 0
+    shares = np.exp(layers[-1]["values"])
+    [no, yes] = shares / shares.sum()
+    assert body["predictions"][0]["probabilities"] == pytest.approx(
+        {"no": no, "yes": yes}, abs=1e-3
+    )
+    # The screen offers the values that were met in training.
+    x = model["transform"]["features"][0]
+    assert -100 <= x["low"] < x["high"] <= 100
+    bad = client.post(url, headers=headers, json={"rows": [{"x": "a"}], "trace": True}).json()
+    assert "network" not in bad
+
+
 def test_bad_rows_do_not_spoil_the_others(saved, ask):
     body = ask(saved(), {"x": "abc"}, {}, ROWS[1], {"x": "", "noise": "7"}).json()
     broken, empty, good, blank = body["predictions"]

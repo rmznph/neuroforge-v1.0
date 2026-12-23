@@ -10,7 +10,7 @@ export type BlockType = Block['type']
 type BlockInfo = {
   title: string
   description: string
-  /** Colour of the group, the same as in the drawing on the sign-in page. */
+  /** Colour of the group. */
   color: string
   initial: Block
   settings: Setting[]
@@ -25,21 +25,21 @@ const size = (key: string, label: string, hint?: string): Setting => ({
   integer: true,
 })
 
-const ACTIVATION = 'var(--color-violet)'
-const REGULARISATION = 'var(--color-ash)'
+const ACTIVATION = 'var(--color-amber)'
+const AUXILIARY = 'var(--color-violet)'
 
 export const BLOCKS: Record<BlockType, BlockInfo> = {
   input: {
     title: 'Вход',
     description: 'Числа, которые получает сеть.',
-    color: 'var(--color-straw)',
+    color: 'var(--color-azure)',
     initial: { type: 'input', features: 10 },
     settings: [size('features', 'Количество чисел')],
   },
   dense: {
     title: 'Dense',
     description: 'Полносвязный слой: каждый нейрон связан со всеми входами.',
-    color: 'var(--color-bronze)',
+    color: 'var(--color-teal)',
     initial: { type: 'dense', units: 32 },
     settings: [size('units', 'Количество нейронов')],
   },
@@ -90,7 +90,7 @@ export const BLOCKS: Record<BlockType, BlockInfo> = {
   dropout: {
     title: 'Dropout',
     description: 'Во время обучения случайно отключает часть нейронов. Помогает от переобучения.',
-    color: REGULARISATION,
+    color: AUXILIARY,
     initial: { type: 'dropout', rate: 0.2 },
     settings: [
       { key: 'rate', label: 'Доля отключаемых', hint: 'От 0 до 0,95', min: 0, max: 0.95 },
@@ -99,7 +99,7 @@ export const BLOCKS: Record<BlockType, BlockInfo> = {
   batch_norm: {
     title: 'BatchNorm',
     description: 'Выравнивает масштаб чисел внутри сети. Ускоряет обучение.',
-    color: REGULARISATION,
+    color: AUXILIARY,
     initial: { type: 'batch_norm', momentum: 0.1, epsilon: 0.00001 },
     settings: [
       {
@@ -121,14 +121,14 @@ export const BLOCKS: Record<BlockType, BlockInfo> = {
   flatten: {
     title: 'Flatten',
     description: 'Вытягивает данные в одну строку. Пригодится для изображений.',
-    color: REGULARISATION,
+    color: AUXILIARY,
     initial: { type: 'flatten' },
     settings: [],
   },
   output: {
     title: 'Выход',
     description: 'Последний полносвязный слой, выдаёт ответ сети.',
-    color: 'var(--color-steel)',
+    color: 'var(--color-orchid)',
     initial: { type: 'output', units: 2 },
     settings: [size('units', 'Количество чисел', 'По одному на класс, для регрессии одно')],
   },

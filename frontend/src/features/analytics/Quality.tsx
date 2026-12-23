@@ -114,7 +114,7 @@ function ConfusionMatrix({ matrix, names }: { matrix: number[][]; names: string[
                     className="h-12 min-w-14 rounded-sm text-center tabular-nums"
                     style={{
                       // At most 60%, so the light text stays readable.
-                      backgroundColor: `color-mix(in oklab, var(--color-steel) ${Math.round((count / (total(row) || 1)) * 60)}%, var(--color-plate))`,
+                      backgroundColor: `color-mix(in oklab, var(--color-azure) ${Math.round((count / (total(row) || 1)) * 60)}%, var(--color-plate))`,
                     }}
                   >
                     {formatCount(count)}
@@ -134,7 +134,7 @@ function ClassTable({ report, names }: { report: ClassificationReport; names: st
     <div className="max-h-96 min-w-0 overflow-auto">
       <table className="w-full text-right text-sm tabular-nums">
         <caption className="mb-2 text-left text-base font-semibold">По классам</caption>
-        <thead className="sticky top-0 bg-graphite text-ash">
+        <thead className="sticky top-0 bg-ground text-ash">
           <tr>
             <th className="py-2 pr-4 text-left font-medium">Класс</th>
             <th className="px-2 sm:px-3 font-medium">Precision</th>
@@ -241,7 +241,7 @@ export function Quality({ run }: { run: TrainingRun }) {
 
   return (
     <section>
-      <h2 className="mb-1 text-xl font-semibold">Качество сети</h2>
+      <h2 className="mb-1 text-lg font-semibold">Качество сети</h2>
       <p className="mb-4 max-w-2xl text-sm text-ash">
         Самые честные числа — на тесте: эти строки сеть при обучении не видела.
         {run.config.early_stopping !== null && ' Проверены веса лучшей эпохи.'}

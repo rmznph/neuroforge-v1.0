@@ -25,12 +25,14 @@ export function SaveModel({ run, onCancel }: Props) {
   return (
     <form
       aria-label="Сохранение модели"
-      className="mt-6 max-w-xl space-y-4"
+      className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault()
         save.mutate()
       }}
     >
+      <h2 className="text-lg font-semibold">Сохранение модели</h2>
+      <p className="text-ash">Сохранённой модели можно задавать вопросы и скачать её.</p>
       <Field
         label="Название"
         hint="Если такое название уже есть, сохранится следующая версия."

@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from app.schemas.project import Description
 from app.schemas.training import Engine
 from app.schemas.user import Name
-from neural_spec import Architecture, Task, TrainingConfig
+from neural_spec import Architecture, Snapshot, Task, TrainingConfig
 
 ExportFormat = Literal["zip", "onnx", "npz", "pth", "json"]
 Cell = (
@@ -65,6 +65,8 @@ class SavedModelResponse(SavedModelSummary):
 class PredictionRequest(BaseModel):
     # Values by the names of the original columns. A missing value is filled as in training.
     rows: list[dict[str, Cell | None]] = Field(min_length=1, max_length=1000)
+    # Also show how the signal of the first usable row goes through the network.
+    trace: bool = False
 
 
 class Prediction(BaseModel):
@@ -82,6 +84,7 @@ class PredictionResponse(BaseModel):
     predictions: list[Prediction]
     warnings: list[str]
     inference_time_ms: float
+    network: Snapshot | None = None
 
 
 class FilePredictionResponse(BaseModel):
