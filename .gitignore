@@ -1,4 +1,19 @@
+# Passwords and keys
 .env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+
+# Personal data: databases, logs, documents
+*.db
+*.db-*
+*.sqlite*
+*.log
+*.docx
+*.pdf
+
 .venv/
 __pycache__/
 *.egg-info/

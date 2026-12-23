@@ -11,6 +11,7 @@ import { NumberField, type Setting } from '../../components/ui/NumberField'
 import { Select } from '../../components/ui/Select'
 import { describeRefusal } from '../../services/api'
 import { createRun } from '../../services/training'
+import { useSession } from '../../stores/session'
 import type { Optimizer, RunSettings, TrainingRun } from '../../types/training'
 import { ENGINE_NAMES, LOSS_NAMES, OPTIMIZER_NAMES } from './labels'
 
@@ -131,6 +132,7 @@ export function RunForm({ modelId, task, versions, previous }: Props) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [version, setVersion] = useState(versions[0]?.[0] ?? '1')
+  const isLocal = useSession((state) => state.isLocal)
   const [engine, setEngine] = useState(previous?.engine ?? DEFAULTS.engine)
   const [device, setDevice] = useState(
     previous?.engine === 'pytorch' ? previous.device : DEFAULTS.device,
@@ -190,27 +192,30 @@ export function RunForm({ modelId, task, versions, previous }: Props) {
       }}
     >
       <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
-        <Labelled
-          label="Движок"
-          term="engine"
-          hint={
-            engine === 'numpy'
-              ? 'Написан с нуля. Быстрее на маленьких сетях.'
-              : 'Быстрее на больших сетях, умеет работать на видеокарте.'
-          }
-        >
-          {(id) => (
-            <Select
-              id={id}
-              value={engine}
-              options={[
-                ['numpy', ENGINE_NAMES.numpy],
-                ['pytorch', ENGINE_NAMES.pytorch],
-              ]}
-              onChange={setEngine}
-            />
-          )}
-        </Labelled>
+        {/* The desktop application has only one engine, so there is nothing to choose. */}
+        {!isLocal && (
+          <Labelled
+            label="Движок"
+            term="engine"
+            hint={
+              engine === 'numpy'
+                ? 'Написан с нуля. Быстрее на маленьких сетях.'
+                : 'Быстрее на больших сетях, умеет работать на видеокарте.'
+            }
+          >
+            {(id) => (
+              <Select
+                id={id}
+                value={engine}
+                options={[
+                  ['numpy', ENGINE_NAMES.numpy],
+                  ['pytorch', ENGINE_NAMES.pytorch],
+                ]}
+                onChange={setEngine}
+              />
+            )}
+          </Labelled>
+        )}
         {engine === 'pytorch' && (
           <Labelled label="Устройство" hint="Без видеокарты NVIDIA считает процессор.">
             {(id) => (

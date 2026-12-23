@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import DateTime, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -56,8 +56,8 @@ class TrainingRun(IdMixin, TimestampMixin, Base):
     )
     # The epoch of the saved checkpoint, None if there is none.
     checkpoint_epoch: Mapped[int | None]
-    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    started_at: Mapped[datetime | None]
+    finished_at: Mapped[datetime | None]
 
     version: Mapped[ModelVersion] = relationship(lazy="joined")
     model: Mapped[Model] = relationship(lazy="joined")

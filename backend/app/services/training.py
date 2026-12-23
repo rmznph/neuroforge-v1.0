@@ -5,6 +5,7 @@ The API only changes statuses. Training itself happens in `app.workers.training`
 
 import io
 import uuid
+from importlib.util import find_spec
 from typing import Any
 
 import numpy as np
@@ -12,6 +13,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core import storage
+from app.core.config import get_settings
+from app.db import run_lock
 from app.models import (
     Dataset,
     DatasetVersion,
@@ -38,11 +41,6 @@ class TrainingRefusedError(Exception):
 
 def run_prefix(model: Model, run_id: uuid.UUID) -> str:
     return f"{model_prefix(model)}runs/{run_id}/"
-
-
-def lock_key(run_id: uuid.UUID) -> int:
-    """The number of the PostgreSQL advisory lock that a worker holds while it trains."""
-    return run_id.int % 2**63
 
 
 def report_key(run: TrainingRun) -> str:
@@ -109,6 +107,9 @@ def _create(
     device: str,
     config: TrainingConfig,
 ) -> TrainingRun:
+    # On a server the engine is installed where the training happens, not here.
+    if engine == "pytorch" and get_settings().data_dir and not find_spec("pytorch_engine"):
+        raise TrainingRefusedError("В этой программе есть только движок NumPy Core.")
     preparation = session.get_one(PreprocessingConfig, preparation_id)
     _check(Architecture.model_validate(version.architecture), preparation, config)
 
@@ -179,11 +180,11 @@ def prepare_resume(session: Session, run: TrainingRun) -> None:
 def fail_if_lost(session: Session, run: TrainingRun) -> None:
     """Notice that the worker of a run is gone, for example after a restart of the computer.
 
-    PostgreSQL frees the lock of a worker as soon as its process ends.
+    The lock of a worker is freed as soon as its process ends.
     """
     if run.status != "running":
         return
-    if session.scalar(select(func.pg_try_advisory_xact_lock(lock_key(run.id)))):
+    if run_lock.is_free(session, run.id):
         # The worker sets the final status before it frees the lock.
         _locked(session, run)
         if run.status == "running":

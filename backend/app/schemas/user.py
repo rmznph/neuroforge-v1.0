@@ -37,4 +37,6 @@ class SessionResponse(BaseModel):
 
     access_token: str
     token_type: str = "bearer"
+    # The desktop application: one user, who is signed in without a password.
+    is_local: bool = False
     user: UserResponse

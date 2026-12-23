@@ -118,6 +118,7 @@ function Breadcrumbs() {
 
 export function AppLayout() {
   const user = useSession((state) => state.user)
+  const isLocal = useSession((state) => state.isLocal)
   const { projectId, section } = usePlace()
   const { pathname } = useLocation()
   // Editors need the whole width of the window.
@@ -159,15 +160,17 @@ export function AppLayout() {
         </nav>
         <div className="mt-auto flex flex-col gap-1 pt-4">
           <NavItem to="/profile" name={user?.name ?? ''} icon={User} isActive={isProfile} />
-          <button
-            type="button"
-            onClick={() => leave.mutate()}
-            disabled={leave.isPending}
-            className="press flex flex-col items-center gap-1 rounded-xl px-1 py-2 text-[11px] leading-tight font-medium text-ash hover:bg-raise/60 hover:text-chalk"
-          >
-            <LogOut size={21} strokeWidth={1.8} aria-hidden />
-            {leave.isError ? 'Не вышло, повторить' : 'Выйти'}
-          </button>
+          {!isLocal && (
+            <button
+              type="button"
+              onClick={() => leave.mutate()}
+              disabled={leave.isPending}
+              className="press flex flex-col items-center gap-1 rounded-xl px-1 py-2 text-[11px] leading-tight font-medium text-ash hover:bg-raise/60 hover:text-chalk"
+            >
+              <LogOut size={21} strokeWidth={1.8} aria-hidden />
+              {leave.isError ? 'Не вышло, повторить' : 'Выйти'}
+            </button>
+          )}
         </div>
       </header>
 

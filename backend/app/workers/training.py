@@ -10,8 +10,7 @@ import logging
 import platform
 import time
 import uuid
-from collections.abc import Iterator
-from contextlib import contextmanager, suppress
+from contextlib import suppress
 from typing import Any
 
 import numpy as np
@@ -20,10 +19,11 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.core import storage
+from app.db import run_lock
 from app.db.session import get_engine
 from app.models import EpochMetrics, PreprocessingConfig, TrainingRun
 from app.services.metrics import SPLITS, evaluate
-from app.services.training import lock_key, report_key, run_prefix
+from app.services.training import report_key, run_prefix
 from app.workers.celery_app import celery_app
 from neural_spec import (
     Architecture,
@@ -50,19 +50,6 @@ class RunDeletedError(Exception):
 
 class DataDeletedError(Exception):
     pass
-
-
-@contextmanager
-def _locked(run_id: uuid.UUID) -> Iterator[None]:
-    """Show others that this process is alive. The lock disappears together with the process."""
-    connection = get_engine().connect().execution_options(isolation_level="AUTOCOMMIT")
-    try:
-        connection.execute(select(func.pg_advisory_lock(lock_key(run_id))))
-        yield
-    finally:
-        # Closing the connection for real, instead of returning it to the pool, frees the lock.
-        connection.invalidate()
-        connection.close()
 
 
 def _claim(session: Session, run_id: uuid.UUID) -> TrainingRun | None:
@@ -295,7 +282,7 @@ def _train(session: Session, run: TrainingRun) -> None:
 # A run whose worker is lost is noticed through its lock.
 @celery_app.task(acks_late=False, soft_time_limit=WEEK, time_limit=WEEK + 60)
 def train_run(run_id: str) -> None:
-    with _locked(uuid.UUID(run_id)), Session(get_engine(), expire_on_commit=False) as session:
+    with run_lock.hold(uuid.UUID(run_id)), Session(get_engine(), expire_on_commit=False) as session:
         run = _claim(session, uuid.UUID(run_id))
         if run is not None:
             _train(session, run)
@@ -317,8 +304,11 @@ def evaluate_run(run_id: str) -> None:
 @worker_ready.connect
 def queue_waiting_runs(sender, **_) -> None:
     """Redis forgets its queue when it restarts. Extra messages do no harm."""
-    if "training" not in sender.app.amqp.queues.consume_from:
-        return
+    if "training" in sender.app.amqp.queues.consume_from:
+        queue_waiting()
+
+
+def queue_waiting() -> None:
     with Session(get_engine()) as session:
         query = select(TrainingRun.id).where(TrainingRun.status == "queued")
         for run_id in session.scalars(query.order_by(TrainingRun.updated_at)):

@@ -1,11 +1,16 @@
 from celery import Celery
 
 from app.core.config import get_settings
+from app.workers.local import LocalTask
 
-celery_app = Celery("neuroforge", include=["app.workers.tasks", "app.workers.training"])
+celery_app = Celery(
+    "neuroforge",
+    include=["app.workers.tasks", "app.workers.training"],
+    task_cls=LocalTask if get_settings().data_dir else None,
+)
 celery_app.conf.update(
     broker_url=get_settings().redis_url,
-    # Results live in PostgreSQL.
+    # Results live in the database.
     task_ignore_result=True,
     # A task whose worker was shut down is delivered again.
     task_acks_late=True,

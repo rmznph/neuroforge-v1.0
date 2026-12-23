@@ -53,6 +53,8 @@ def dataset_url(upload):
 
 
 def stored_keys(prefix="projects/"):
+    if folder := get_settings().data_dir:
+        return [str(path) for path in (folder / "files" / prefix).rglob("*") if path.is_file()]
     listing = storage._client().list_objects_v2(Bucket=get_settings().s3_bucket, Prefix=prefix)
     return [item["Key"] for item in listing.get("Contents", [])]
 

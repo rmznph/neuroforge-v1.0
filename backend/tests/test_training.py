@@ -443,7 +443,7 @@ def test_files_disappear_with_the_model(client, headers, model, launch):
     client.delete(f"/api/v1/models/{net['id']}", headers=headers)
     with Session(get_engine()) as session:
         assert session.get(TrainingRun, uuid.UUID(run_id)) is None
-    with pytest.raises(Exception, match="NoSuchKey"):
+    with pytest.raises(Exception, match="NoSuchKey|No such file"):
         stored_weights(client, headers, net, run_id)
 
 
