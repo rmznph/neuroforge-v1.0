@@ -83,6 +83,9 @@ def show(address: str, folder: Path) -> None:
         # The only modern engine on Windows. The old one cannot show the site.
         engine = "edgechromium" if sys.platform == "win32" else None
         webview.settings["ALLOW_DOWNLOADS"] = True
+        # Only for desktop/check_window.py.
+        if port := os.environ.get("NEUROFORGE_DEBUG_PORT"):
+            webview.settings["REMOTE_DEBUGGING_PORT"] = int(port)
         window = webview.create_window(
             NAME, address, width=1360, height=860, min_size=(900, 600), background_color="#090b14"
         )

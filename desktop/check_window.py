@@ -68,7 +68,7 @@ def main():
         env = {
             **os.environ,
             "NEUROFORGE_DATA": name,
-            "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS": f"--remote-debugging-port={PORT}",
+            "NEUROFORGE_DEBUG_PORT": str(PORT),
         }
         process = subprocess.Popen([str(PROGRAM)], env=env)
         try:
