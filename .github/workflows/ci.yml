@@ -20,8 +20,9 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - run: pip install ruff -e "./neural_spec[dev]" -e "./neural_core[dev]" -e "./backend[dev]"
-      # The engine does not use torch yet, so its large wheel is not installed.
-      - run: pip install --no-deps -e ./pytorch_engine
+      # NumPy Core is compared with PyTorch. The CPU build is much smaller than the default one.
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -e ./pytorch_engine
       - run: ruff check . && ruff format --check .
       - run: pytest
         working-directory: neural_spec
