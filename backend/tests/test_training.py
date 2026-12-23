@@ -445,3 +445,63 @@ def test_files_disappear_with_the_model(client, headers, model, launch):
         assert session.get(TrainingRun, uuid.UUID(run_id)) is None
     with pytest.raises(Exception, match="NoSuchKey"):
         stored_weights(client, headers, net, run_id)
+
+
+@pytest.mark.parametrize("engine", ["numpy", "pytorch"])
+def test_network_can_be_watched(client, headers, model, launch, engine):
+    if engine == "pytorch":
+        pytest.importorskip("torch")
+    net = model()
+    run_id = launch(net, engine=engine).json()["id"]
+    with watch(client, headers, run_id) as socket:
+        layers = socket.receive_json()["network"]["layers"]
+    weights = stored_weights(client, headers, net, run_id).weights
+    assert layers[0]["size"] == 2
+    assert layers[0]["values"] is not None
+    for before, layer in zip(layers, layers[1:], strict=False):
+        real = weights[f"{layer['id']}.weight"][before["neurons"]][:, layer["neurons"]]
+        np.testing.assert_allclose(layer["weights"], real, rtol=1e-3)
+
+
+def test_network_of_an_old_run_is_made_from_its_weights(client, headers, model, launch):
+    run_id = launch(model()).json()["id"]
+    with Session(get_engine()) as session:
+        session.get_one(TrainingRun, uuid.UUID(run_id)).network = None
+        session.commit()
+    with watch(client, headers, run_id) as socket:
+        layers = socket.receive_json()["network"]["layers"]
+    assert layers[1]["weights"]
+    assert layers[1]["values"] is None
+
+
+def test_training_can_be_watched_again(
+    client, headers, model, launch, queue, act, in_background, monkeypatch
+):
+    net = model()
+    run_id = launch(net, config={**FAST, "epochs": 100}).json()["id"]
+    url = f"/api/v1/training-runs/{run_id}/frames"
+    assert client.get(url, headers=headers).json() == []
+
+    original = training._Reporter.add
+
+    def add(self, result):
+        if result.epoch == 20:
+            act(run_id, "pause")
+        return original(self, result)
+
+    monkeypatch.setattr(training._Reporter, "add", add)
+    in_background(run_id).join(15)
+    paused = client.get(url, headers=headers).json()
+    assert paused[-1]["epoch"] <= 20
+
+    monkeypatch.setattr(training._Reporter, "add", original)
+    act(run_id, "resume")
+    training.train_run(queue[-1])
+    frames = client.get(url, headers=headers).json()
+    # The frames made before the pause are kept, and the first epochs are filmed in detail.
+    assert frames[: len(paused)] == paused
+    epochs = [frame["epoch"] for frame in frames]
+    assert epochs == sorted(training.frame_epochs(100))
+    assert epochs[:3] == [1, 2, 3]
+    assert epochs[-1] == 100
+    assert frames[0]["layers"][1]["weights"] != frames[-1]["layers"][1]["weights"]

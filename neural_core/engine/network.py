@@ -80,11 +80,24 @@ class Network:
         """Everything that must be saved to restore the network."""
         return {**self.parameters, **self._collect("buffers")}
 
+    @property
+    def views(self) -> dict[str, Array]:
+        return self.weights
+
     def load_weights(self, weights: dict[str, Array]) -> None:
         own = self.weights
         check_weights(own, weights)
         for name, value in own.items():
             value[...] = weights[name]
+
+    def trace(self, row: Array) -> dict[str, Array]:
+        """What every block gives for one row, by the ids of the blocks."""
+        x = np.asarray(row, dtype=np.float64)[None]
+        outputs = {}
+        for node_id, layer in self.layers.items():
+            x = layer.forward(x, False)
+            outputs[node_id] = x[0]
+        return outputs
 
     def output(self, x: Array) -> Array:
         """The raw output: logits or predicted values. Large tables are processed in parts."""

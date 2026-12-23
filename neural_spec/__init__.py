@@ -2,6 +2,7 @@
 
 from neural_spec.analysis import Analysis, DataShape, analyse, layer_chain
 from neural_spec.architecture import Architecture, Edge, Node, Position, Task
+from neural_spec.snapshot import LayerSnapshot, Snapshot, take_snapshot
 from neural_spec.trainer import BaseTrainer, Table, Totals, TrainingDivergedError
 from neural_spec.training import EpochResult, Loss, TrainingConfig, resolve_loss
 from neural_spec.weights import check_weights, initial_weights
@@ -14,9 +15,11 @@ __all__ = [
     "DataShape",
     "Edge",
     "EpochResult",
+    "LayerSnapshot",
     "Loss",
     "Node",
     "Position",
+    "Snapshot",
     "Table",
     "Task",
     "Totals",
@@ -27,4 +30,5 @@ __all__ = [
     "initial_weights",
     "layer_chain",
     "resolve_loss",
+    "take_snapshot",
 ]

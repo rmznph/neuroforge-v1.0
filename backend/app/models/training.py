@@ -48,6 +48,12 @@ class TrainingRun(IdMixin, TimestampMixin, Base):
     environment: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     # Quality of the saved weights by split. Curves and tables are in the report file.
     metrics: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    # Snapshot from neural_spec after the last reported epoch. Lists of runs do not need it.
+    network: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True), deferred=True)
+    # Snapshots of some epochs with their numbers, to watch the training again.
+    frames: Mapped[list[dict[str, Any]] | None] = mapped_column(
+        JSONB(none_as_null=True), deferred=True
+    )
     # The epoch of the saved checkpoint, None if there is none.
     checkpoint_epoch: Mapped[int | None]
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

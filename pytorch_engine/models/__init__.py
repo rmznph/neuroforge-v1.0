@@ -47,7 +47,8 @@ class Network:
             for name, value in layer.named_parameters()
         }
 
-    def _tensors(self) -> dict[str, Tensor]:
+    @property
+    def views(self) -> dict[str, Tensor]:
         """Views of all weights in the common layout."""
         tensors = {}
         for node_id, layer in self._layers.items():
@@ -65,13 +66,11 @@ class Network:
     @property
     def weights(self) -> Weights:
         """Copies of everything that must be saved to restore the network."""
-        return {
-            name: tensor.cpu().numpy().copy(order="C") for name, tensor in self._tensors().items()
-        }
+        return {name: tensor.cpu().numpy().copy(order="C") for name, tensor in self.views.items()}
 
     def load_weights(self, weights: Weights) -> None:
         check_weights(self.weights, weights)
-        for name, tensor in self._tensors().items():
+        for name, tensor in self.views.items():
             tensor.copy_(torch.from_numpy(weights[name]))
 
     def evaluate(self, x: Tensor) -> Tensor:
@@ -79,6 +78,17 @@ class Network:
         self.module.eval()
         with torch.inference_mode():
             return torch.cat([self.module(part) for part in x.split(EVALUATION_ROWS)])
+
+    def trace(self, row: np.ndarray) -> dict[str, np.ndarray]:
+        """What every block gives for one row, by the ids of the blocks."""
+        self.module.eval()
+        x = torch.as_tensor(row, dtype=self.dtype, device=self.device)[None]
+        outputs = {}
+        with torch.inference_mode():
+            for node_id, layer in self._layers.items():
+                x = layer(x)
+                outputs[node_id] = x[0].cpu().numpy()
+        return outputs
 
     def _output(self, x: np.ndarray) -> Tensor:
         return self.evaluate(torch.as_tensor(x, dtype=self.dtype, device=self.device))
