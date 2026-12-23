@@ -62,6 +62,8 @@ class EpochResult(BaseModel):
     validation_accuracy: float | None
     learning_rate: float
     seconds: float
+    # The most memory taken on the graphics card so far. None when the processor is used.
+    memory_bytes: int | None = None
     # Average length of the gradient for every trainable parameter, like "node-2.weight".
     gradient_norms: dict[str, float]
 

@@ -3,7 +3,9 @@
 import ast
 from pathlib import Path
 
-PACKAGE_DIR = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
+# The core relies on neural_spec, so that one must not bring a framework in either.
+PACKAGES = [ROOT / "neural_core", ROOT / "neural_spec"]
 FORBIDDEN = {"torch", "pytorch_engine", "tensorflow", "jax", "autograd"}
 
 
@@ -19,7 +21,10 @@ def imported_modules(path: Path) -> set[str]:
 
 def test_core_does_not_import_ml_frameworks():
     sources = [
-        p for p in PACKAGE_DIR.rglob("*.py") if "tests" not in p.relative_to(PACKAGE_DIR).parts
+        path
+        for package in PACKAGES
+        for path in package.rglob("*.py")
+        if not {"tests", "build"} & set(path.relative_to(package).parts)
     ]
     assert sources
     offenders = {str(p): found for p in sources if (found := imported_modules(p) & FORBIDDEN)}

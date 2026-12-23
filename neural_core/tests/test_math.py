@@ -28,7 +28,7 @@ def test_activations(layer, expected):
 
 
 def test_linear():
-    layer = layers.Linear(2, 1, np.random.default_rng(0))
+    layer = layers.Linear(2, 1)
     layer.parameters["weight"][:] = [[2], [3]]
     layer.parameters["bias"][:] = 1
     assert layer.forward(np.array([[1.0, 1.0], [0.0, 2.0]]), False).tolist() == [[6], [7]]

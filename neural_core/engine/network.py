@@ -4,28 +4,18 @@ import numpy as np
 
 from neural_core import activations, layers
 from neural_core.tensor import Array, sigmoid, softmax
-from neural_spec import Architecture, Node, Task, layer_chain
+from neural_spec import Architecture, Node, Task, check_weights, initial_weights, layer_chain
+from neural_spec.trainer import to_prediction
 
 EVALUATION_ROWS = 4096
-Random = np.random.Generator
-
-RECTIFIERS = {"relu", "leaky_relu", "gelu"}
 
 
-def _build_layer(
-    node: Node,
-    size: int,
-    activation: str | None,
-    init: np.random.Generator,
-    drop: np.random.Generator,
-) -> layers.Layer:
+def _build_layer(node: Node, size: int, dropout_rng: np.random.Generator) -> layers.Layer:
     match node.type:
         case "dense" | "output":
-            # Rectifiers lose about half of the signal, a larger start makes up for it.
-            gain = np.sqrt(2) if activation in RECTIFIERS else 1.0
-            return layers.Linear(size, node.units, init, gain)
+            return layers.Linear(size, node.units)
         case "dropout":
-            return layers.Dropout(node.rate, drop)
+            return layers.Dropout(node.rate, dropout_rng)
         case "batch_norm":
             return layers.BatchNorm1D(size, node.momentum, node.epsilon)
         case "flatten":
@@ -45,28 +35,18 @@ def _build_layer(
     raise ValueError(f"Unknown block type: {node.type}")
 
 
-def _next_activation(chain: list[Node]) -> str | None:
-    """The activation that the output of a dense layer goes to, possibly through BatchNorm."""
-    for node in chain:
-        if node.type in {"dense", "output"}:
-            return None
-        if node.type not in {"dropout", "batch_norm", "flatten"}:
-            return node.type
-    return None
-
-
 class Network:
     def __init__(self, architecture: Architecture, task: Task, seed: int = 0):
         """Raises ValueError if the architecture has errors."""
         self.task = task
-        init, self.dropout_rng = np.random.default_rng(seed).spawn(2)
+        self.dropout_rng = np.random.default_rng([seed, 2])
         chain = layer_chain(architecture, task)
         size = chain[0].features
         self.layers: dict[str, layers.Layer] = {}
-        for index, node in enumerate(chain[1:], start=1):
-            activation = _next_activation(chain[index + 1 :])
-            self.layers[node.id] = _build_layer(node, size, activation, init, self.dropout_rng)
+        for node in chain[1:]:
+            self.layers[node.id] = _build_layer(node, size, self.dropout_rng)
             size = getattr(node, "units", size)
+        self.load_weights(initial_weights(architecture, task, seed))
 
     def forward(self, x: Array, training: bool = False) -> Array:
         for layer in self.layers.values():
@@ -102,11 +82,7 @@ class Network:
 
     def load_weights(self, weights: dict[str, Array]) -> None:
         own = self.weights
-        if own.keys() != weights.keys():
-            raise ValueError("The weights belong to another network")
-        for name, value in own.items():
-            if value.shape != weights[name].shape:
-                raise ValueError(f"Wrong shape of {name}: {weights[name].shape}")
+        check_weights(own, weights)
         for name, value in own.items():
             value[...] = weights[name]
 
@@ -127,11 +103,3 @@ class Network:
         if logits.shape[1] == 1:
             return np.hstack([sigmoid(-logits), sigmoid(logits)])
         return softmax(logits)
-
-
-def to_prediction(output: Array, task: Task) -> Array:
-    if task == "regression":
-        return output[:, 0]
-    if output.shape[1] == 1:
-        return (output[:, 0] > 0).astype(np.int64)
-    return output.argmax(axis=1)
