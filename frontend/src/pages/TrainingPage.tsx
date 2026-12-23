@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router'
 import { ErrorMessage } from '../components/ui/ErrorMessage'
-import { ENGINE_NAMES, isActive, STATUS_NAMES } from '../features/training/labels'
+import { ENGINE_NAMES, isActive, runTitle, STATUS_NAMES } from '../features/training/labels'
 import { RunForm } from '../features/training/RunForm'
 import { describeError } from '../services/api'
 import { getModel, listVersions } from '../services/models'
@@ -63,7 +63,15 @@ export function TrainingPage() {
 
       {runs.data.length > 0 && (
         <section className="mt-12">
-          <h2 className="mb-4 text-xl font-semibold">Запуски</h2>
+          <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-6">
+            <h2 className="text-xl font-semibold">Запуски</h2>
+            <Link
+              to={`/projects/${model.data.project_id}/experiments`}
+              className="text-ash underline hover:text-chalk"
+            >
+              Сравнить запуски
+            </Link>
+          </div>
           <ul className="divide-y divide-seam/60 border-y border-seam/60">
             {runs.data.map((run) => (
               <li key={run.id}>
@@ -72,7 +80,7 @@ export function TrainingPage() {
                   className="flex flex-wrap items-baseline justify-between gap-x-6 px-2 py-4 hover:bg-plate"
                 >
                   <span className="font-medium">
-                    Запуск {run.number}{' '}
+                    {runTitle(run)}{' '}
                     <span className={run.status === 'failed' ? 'text-alarm' : 'text-ash'}>
                       {STATUS_NAMES[run.status].toLowerCase()}
                     </span>

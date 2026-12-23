@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { Button } from '../components/ui/Button'
 import { ErrorMessage } from '../components/ui/ErrorMessage'
 import { DatasetList } from '../features/datasets/DatasetList'
@@ -66,6 +66,12 @@ export function ProjectPage() {
         <p className="mt-3 max-w-prose whitespace-pre-line text-ash wrap-anywhere">{description}</p>
       )}
       <div className="mt-6 flex flex-wrap gap-3">
+        <Link
+          to={`/projects/${projectId}/experiments`}
+          className="rounded-md border border-seam px-4 py-2 font-medium hover:bg-plate"
+        >
+          Эксперименты
+        </Link>
         <Button variant="secondary" onClick={() => setEditing(true)}>
           Изменить
         </Button>
